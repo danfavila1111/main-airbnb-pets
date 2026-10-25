@@ -1,5 +1,6 @@
 const prisma = require('../config/db')
 const { createPetSchema, updatePetSchema } = require('../validations/pet.validation')
+const { handleError } = require('../utils/errors')
 
 const createPet = async (req, res) => {
   try {
@@ -14,13 +15,7 @@ const createPet = async (req, res) => {
 
     res.status(201).json(pet)
   } catch (error) {
-    if (error.name === 'ZodError') {
-      return res.status(400).json({
-        error: 'Datos invalidos',
-        details: error.errors.map(e => e.message)
-      })
-    }
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
@@ -30,12 +25,13 @@ const getMyPets = async (req, res) => {
       where: {
         ownerId: req.user.id,
         isActive: true
-      }
+      },
+      orderBy: { createdAt: 'asc' }
     })
 
     res.json(pets)
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
@@ -48,7 +44,7 @@ const updatePet = async (req, res) => {
       where: { id }
     })
 
-    if (!pet || pet.ownerId !== req.user.id) {
+    if (!pet || pet.ownerId !== req.user.id || !pet.isActive) {
       return res.status(404).json({ error: 'Mascota no encontrada' })
     }
 
@@ -59,13 +55,7 @@ const updatePet = async (req, res) => {
 
     res.json(updated)
   } catch (error) {
-    if (error.name === 'ZodError') {
-      return res.status(400).json({
-        error: 'Datos invalidos',
-        details: error.errors.map(e => e.message)
-      })
-    }
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
@@ -77,8 +67,17 @@ const deletePet = async (req, res) => {
       where: { id }
     })
 
-    if (!pet || pet.ownerId !== req.user.id) {
+    if (!pet || pet.ownerId !== req.user.id || !pet.isActive) {
       return res.status(404).json({ error: 'Mascota no encontrada' })
+    }
+
+    // No se puede eliminar una mascota con reservas en curso
+    const activeBooking = await prisma.booking.findFirst({
+      where: { petId: id, status: { in: ['PENDING', 'CONFIRMED', 'ACTIVE'] } }
+    })
+
+    if (activeBooking) {
+      return res.status(400).json({ error: 'No puedes eliminar una mascota con reservas pendientes o activas' })
     }
 
     await prisma.pet.update({
@@ -88,7 +87,7 @@ const deletePet = async (req, res) => {
 
     res.json({ message: 'Mascota eliminada correctamente' })
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
