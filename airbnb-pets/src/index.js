@@ -5,7 +5,7 @@ const rateLimit = require('express-rate-limit')
 const dotenv = require('dotenv')
 const { createServer } = require('http')
 const { Server } = require('socket.io')
-const { verifyAccessToken } = require('./utils/jwt')
+const { resolveUser } = require('./middlewares/auth.middleware')
 
 const authRoutes = require('./routes/auth.routes')
 const userRoutes = require('./routes/user.routes')
@@ -71,12 +71,13 @@ app.use('/api/stats', statsRoutes)
 
 
 // Socket.io - autenticacion
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth.token
     if (!token) return next(new Error('Token requerido'))
-    const payload = verifyAccessToken(token)
-    socket.user = payload
+    const user = await resolveUser(token)
+    if (!user) return next(new Error('La cuenta ya no existe o está desactivada'))
+    socket.user = user
     next()
   } catch {
     next(new Error('Token invalido'))
