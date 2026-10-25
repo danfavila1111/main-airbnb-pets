@@ -40,18 +40,26 @@ app.use(cors({
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 500,
   message: { error: 'Demasiadas peticiones, intenta en 15 minutos' }
 })
 app.use(limiter)
 
-app.use(express.json())
+// Límite estricto para login/registro (fuerza bruta)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  message: { error: 'Demasiados intentos fallidos, intenta de nuevo en 15 minutos' }
+})
+
+app.use(express.json({ limit: '100kb' }))
 
 // Rutas
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', project: 'AirBnb Pets Colombia' })
 })
-app.use('/api/auth', authRoutes)
+app.use('/api/auth', authLimiter, authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/pets', petRoutes)
 app.use('/api/caregivers', caregiverRoutes)
@@ -80,14 +88,28 @@ io.on('connection', (socket) => {
   console.log(`Usuario conectado: ${socket.user.id}`)
 
   // Unirse a la sala de una reserva
-  socket.on('join_booking', (bookingId) => {
-    socket.join(bookingId)
-    console.log(`Usuario ${socket.user.id} se unio a reserva ${bookingId}`)
+  // Solo los participantes de la reserva pueden escuchar su sala
+  socket.on('join_booking', async (bookingId) => {
+    try {
+      const prisma = require('./config/db')
+      const booking = await prisma.booking.findUnique({ where: { id: String(bookingId) } })
+      if (!booking || (booking.ownerId !== socket.user.id && booking.caregiverId !== socket.user.id)) {
+        return socket.emit('error', { message: 'No tienes acceso a esta reserva' })
+      }
+      socket.join(booking.id)
+      console.log(`Usuario ${socket.user.id} se unio a reserva ${booking.id}`)
+    } catch {
+      socket.emit('error', { message: 'Error al unirse a la reserva' })
+    }
   })
 
   // Enviar mensaje
   socket.on('send_message', async (data) => {
-    const { bookingId, content } = data
+    const bookingId = data?.bookingId
+    const content = typeof data?.content === 'string' ? data.content.trim() : ''
+
+    if (!content) return socket.emit('error', { message: 'El mensaje no puede estar vacío' })
+    if (content.length > 1000) return socket.emit('error', { message: 'El mensaje es demasiado largo' })
 
     try {
       const prisma = require('./config/db')
