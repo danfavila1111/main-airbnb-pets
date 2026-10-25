@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
+import { SocketProvider } from './context/SocketContext'
 import ProtectedRoute, { PublicRoute } from './components/ProtectedRoute'
 import ScrollToTop from './components/ScrollToTop'
 
@@ -14,12 +15,14 @@ import CaregiverDetail from './pages/CaregiverDetail'
 import MyBookings from './pages/MyBookings'
 import CaregiverProfile from './pages/CaregiverProfile'
 import Settings from './pages/Settings'
+import Messages from './pages/Messages'
 
 function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
+          <SocketProvider>
           <ScrollToTop />
           <Routes>
             {/* Públicas */}
@@ -33,6 +36,8 @@ function App() {
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/my-bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+            <Route path="/messages/:bookingId" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
 
             {/* Solo OWNER */}
             <Route path="/my-pets" element={<ProtectedRoute roles={['OWNER']}><MyPets /></ProtectedRoute>} />
@@ -43,6 +48,7 @@ function App() {
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </SocketProvider>
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>

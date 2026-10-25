@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint } from 'lucide-react'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
@@ -133,8 +134,10 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
         </p>
       )}
 
-      {(canConfirm || canStart || waitingStart || canComplete || canCancel || canReview || b.review) && (
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <Button to={`/messages/${b.id}`} variant="secondary" size="sm" leftIcon={MessageCircle} className="sm:order-last sm:ml-auto">
+            {['PENDING', 'CONFIRMED', 'ACTIVE'].includes(b.status) ? 'Mensajes' : 'Ver mensajes'}
+          </Button>
           {canConfirm && (
             <Button variant="success" size="sm" leftIcon={Check} loading={busy} onClick={() => onConfirm(b)}>
               Aceptar solicitud
@@ -171,8 +174,7 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
               {isOwner ? `Calificaste con ${b.review.rating}/5` : `Te calificaron con ${b.review.rating}/5`}
             </span>
           )}
-        </div>
-      )}
+      </div>
     </Card>
   )
 }
@@ -213,6 +215,11 @@ const MyBookings = () => {
   }
 
   useEffect(() => { fetchBookings() }, [])
+
+  // El otro participante cambió una reserva (aceptó, canceló, etc.): refrescar sin parpadeo
+  useSocketEvent('booking_updated', () => {
+    getMyBookings().then(setBookings).catch(() => {})
+  })
 
   const counts = useMemo(() => Object.fromEntries(
     TABS.map(t => [t.key, t.key === 'all' ? bookings.length : bookings.filter(b => b.status === t.key).length])

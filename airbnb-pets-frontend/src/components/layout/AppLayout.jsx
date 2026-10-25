@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X } from 'lucide-react'
+import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useSocket } from '../../context/SocketContext'
 import { ROLE_LABEL } from '../../constants'
 import { Avatar, Logo, ConfirmDialog } from '../ui'
 
 const navFor = (role) => [
   { label: 'Inicio', icon: Home, to: '/dashboard' },
   { label: role === 'CAREGIVER' ? 'Solicitudes' : 'Mis reservas', icon: CalendarDays, to: '/my-bookings' },
+  { label: 'Mensajes', icon: MessageCircle, to: '/messages', badgeKey: 'unread' },
   role === 'OWNER'
     ? { label: 'Mis mascotas', icon: PawPrint, to: '/my-pets' }
     : { label: 'Mi perfil de cuidador', icon: Sparkles, to: '/caregiver-profile' },
   { label: 'Buscar cuidadores', icon: Search, to: '/caregivers' },
 ]
 
-const NavItem = ({ to, icon: Icon, label, onClick }) => (
+const NavItem = ({ to, icon: Icon, label, onClick, badge }) => (
   <NavLink
     to={to}
-    end={to === '/caregivers' ? false : true}
+    end={!['/caregivers', '/messages'].includes(to)}
     onClick={onClick}
     className={({ isActive }) => [
       'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
@@ -28,7 +30,11 @@ const NavItem = ({ to, icon: Icon, label, onClick }) => (
       <>
         <Icon className={`h-[18px] w-[18px] transition-colors ${isActive ? 'text-brand-400' : 'text-muted group-hover:text-soft'}`} />
         <span className="truncate">{label}</span>
-        {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-400" />}
+        {badge > 0 ? (
+          <span className="ml-auto min-w-[20px] rounded-full bg-brand-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white">
+            {badge > 99 ? '99+' : badge}
+          </span>
+        ) : isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-400" />}
       </>
     )}
   </NavLink>
@@ -36,6 +42,8 @@ const NavItem = ({ to, icon: Icon, label, onClick }) => (
 
 const SidebarContent = ({ onNavigate, onLogout }) => {
   const { user, avatar } = useAuth()
+  const { unreadCount } = useSocket()
+  const badges = { unread: unreadCount }
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5 border-b border-line">
@@ -45,7 +53,9 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
         <div className="space-y-1">
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Principal</p>
-          {navFor(user?.role).map(item => <NavItem key={item.to} {...item} onClick={onNavigate} />)}
+          {navFor(user?.role).map(({ badgeKey, ...item }) => (
+            <NavItem key={item.to} {...item} badge={badges[badgeKey]} onClick={onNavigate} />
+          ))}
         </div>
         <div className="space-y-1">
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Cuenta</p>
@@ -76,6 +86,7 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
 
 const AppLayout = ({ children }) => {
   const { logout } = useAuth()
+  const { unreadCount } = useSocket()
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -100,10 +111,11 @@ const AppLayout = ({ children }) => {
         <Logo to="/dashboard" />
         <button
           onClick={() => setMobileOpen(true)}
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-white/5"
-          aria-label="Abrir menú"
+          className="relative flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-white/5"
+          aria-label={unreadCount ? `Abrir menú (${unreadCount} mensajes sin leer)` : 'Abrir menú'}
         >
           <Menu className="h-5 w-5" />
+          {unreadCount > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand-500" />}
         </button>
       </header>
 
