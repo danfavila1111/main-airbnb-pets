@@ -14,19 +14,16 @@ const createReview = async ({ bookingId, reviewerId, rating, comment }) => {
     throw new Error('Solo puedes reseñar reservas completadas')
   }
 
-  // Verificar que el reviewer es parte de la reserva
-  if (booking.ownerId !== reviewerId && booking.caregiverId !== reviewerId) {
-    throw new Error('No tienes permiso para reseñar esta reserva')
+  // Solo el dueño califica al cuidador (el esquema permite una reseña por reserva)
+  if (booking.ownerId !== reviewerId) {
+    throw new Error('Solo el dueño de la mascota puede reseñar esta reserva')
   }
 
-  // Determinar a quien se le hace la reseña
-  const reviewedId = booking.ownerId === reviewerId
-    ? booking.caregiverId
-    : booking.ownerId
+  const reviewedId = booking.caregiverId
 
   // Verificar que no haya reseñado antes
-  const existing = await prisma.review.findFirst({
-    where: { bookingId, reviewerId }
+  const existing = await prisma.review.findUnique({
+    where: { bookingId }
   })
 
   if (existing) {
