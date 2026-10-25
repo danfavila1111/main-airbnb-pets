@@ -1,16 +1,8 @@
 import api from './api'
 
-export const getMyBookings = async () => {
-  const res = await api.get('/bookings')
-  return res.data
-}
-
-export const confirmBooking = async (id) => {
-  const res = await api.patch(`/bookings/${id}/confirm`)
-  return res.data
-}
-
-export const cancelBooking = async (id, reason) => {
-  const res = await api.patch(`/bookings/${id}/cancel`, { reason })
-  return res.data
-}
+export const getMyBookings = () => api.get('/bookings').then(r => r.data)
+export const confirmBooking = (id) => api.patch(`/bookings/${id}/confirm`).then(r => r.data)
+export const startBooking = (id) => api.patch(`/bookings/${id}/start`).then(r => r.data)
+export const completeBooking = (id) => api.patch(`/bookings/${id}/complete`).then(r => r.data)
+export const cancelBooking = (id, reason) => api.patch(`/bookings/${id}/cancel`, { reason }).then(r => r.data)
+export const createBooking = (data) => api.post('/bookings', data).then(r => r.data)

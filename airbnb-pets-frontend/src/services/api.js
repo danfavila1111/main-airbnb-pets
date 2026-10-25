@@ -1,29 +1,32 @@
 import axios from 'axios'
 
+export const TOKEN_KEY = 'token'
+export const USER_KEY = 'user'
+
 const api = axios.create({
-  baseURL: 'http://localhost:3000/api',
-  headers: {
-    'Content-Type': 'application/json'
-  }
+  baseURL: '/api',
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 15000,
 })
 
-// Interceptor: agrega el token JWT a cada peticion automaticamente
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken')
+  const token = localStorage.getItem(TOKEN_KEY)
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
 })
 
-// Interceptor: maneja errores de autenticacion globalmente
+// Sesión expirada: limpiar y mandar al login (excepto en las rutas de auth)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('accessToken')
-      localStorage.removeItem('refreshToken')
-      window.location.href = '/login'
+    const isAuthRequest = error.config?.url?.startsWith('/auth/')
+    if (error.response?.status === 401 && !isAuthRequest && localStorage.getItem(TOKEN_KEY)) {
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(USER_KEY)
+      sessionStorage.setItem('session_expired', '1')
+      window.location.replace('/login')
     }
     return Promise.reject(error)
   }

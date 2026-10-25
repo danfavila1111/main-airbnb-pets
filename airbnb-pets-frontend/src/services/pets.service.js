@@ -1,21 +1,6 @@
 import api from './api'
 
-export const getMyPets = async () => {
-  const res = await api.get('/pets')
-  return res.data
-}
-
-export const createPet = async (data) => {
-  const res = await api.post('/pets', data)
-  return res.data
-}
-
-export const updatePet = async (id, data) => {
-  const res = await api.put(`/pets/${id}`, data)
-  return res.data
-}
-
-export const deletePet = async (id) => {
-  const res = await api.delete(`/pets/${id}`)
-  return res.data
-}
+export const getMyPets = () => api.get('/pets').then(r => r.data)
+export const createPet = (data) => api.post('/pets', data).then(r => r.data)
+export const updatePet = (id, data) => api.put(`/pets/${id}`, data).then(r => r.data)
+export const deletePet = (id) => api.delete(`/pets/${id}`).then(r => r.data)
