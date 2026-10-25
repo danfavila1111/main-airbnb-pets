@@ -1,0 +1,119 @@
+const prisma = require('../config/db')
+
+// El chat está abierto mientras la reserva esté en curso; después queda de solo lectura
+const CHAT_OPEN_STATUSES = ['PENDING', 'CONFIRMED', 'ACTIVE']
+const MAX_MESSAGE_LENGTH = 1000
+
+const messageInclude = {
+  sender: { select: { id: true, fullName: true } }
+}
+
+const isParticipant = (booking, userId) =>
+  booking.ownerId === userId || booking.caregiverId === userId
+
+// Devuelve la reserva si el usuario participa en ella
+const getParticipantBooking = async (bookingId, userId) => {
+  const booking = await prisma.booking.findUnique({ where: { id: String(bookingId) } })
+  if (!booking || !isParticipant(booking, userId)) {
+    const error = new Error('Conversación no encontrada')
+    error.status = 404
+    throw error
+  }
+  return booking
+}
+
+const listConversations = async (userId) => {
+  const bookings = await prisma.booking.findMany({
+    where: { OR: [{ ownerId: userId }, { caregiverId: userId }] },
+    include: {
+      pet: { select: { name: true, species: true } },
+      owner: { select: { id: true, fullName: true } },
+      caregiver: { select: { id: true, fullName: true } },
+      messages: { orderBy: { sentAt: 'desc' }, take: 1, include: messageInclude }
+    }
+  })
+
+  const unread = await prisma.message.groupBy({
+    by: ['bookingId'],
+    where: {
+      bookingId: { in: bookings.map(b => b.id) },
+      senderId: { not: userId },
+      isRead: false
+    },
+    _count: { _all: true }
+  })
+  const unreadMap = Object.fromEntries(unread.map(u => [u.bookingId, u._count._all]))
+
+  return bookings
+    .map(b => ({
+      bookingId: b.id,
+      status: b.status,
+      startDate: b.startDate,
+      endDate: b.endDate,
+      pet: b.pet,
+      otherUser: b.ownerId === userId ? b.caregiver : b.owner,
+      lastMessage: b.messages[0] || null,
+      unreadCount: unreadMap[b.id] || 0,
+      isOpen: CHAT_OPEN_STATUSES.includes(b.status),
+      lastActivity: b.messages[0]?.sentAt || b.createdAt
+    }))
+    // Primero las que tienen mensajes recientes, luego por fecha de la reserva
+    .sort((a, b) => new Date(b.lastActivity) - new Date(a.lastActivity))
+}
+
+const getMessages = async (bookingId, userId) => {
+  await getParticipantBooking(bookingId, userId)
+  return prisma.message.findMany({
+    where: { bookingId: String(bookingId) },
+    include: messageInclude,
+    orderBy: { sentAt: 'asc' }
+  })
+}
+
+const sendMessage = async (bookingId, userId, rawContent) => {
+  const content = typeof rawContent === 'string' ? rawContent.trim() : ''
+  if (!content) throw new Error('El mensaje no puede estar vacío')
+  if (content.length > MAX_MESSAGE_LENGTH) {
+    throw new Error(`El mensaje no puede superar ${MAX_MESSAGE_LENGTH} caracteres`)
+  }
+
+  const booking = await getParticipantBooking(bookingId, userId)
+  if (!CHAT_OPEN_STATUSES.includes(booking.status)) {
+    throw new Error('Esta conversación está cerrada porque la reserva finalizó o fue cancelada')
+  }
+
+  const message = await prisma.message.create({
+    data: { bookingId: booking.id, senderId: userId, content },
+    include: messageInclude
+  })
+
+  return { booking, message }
+}
+
+// Marca como leídos los mensajes que el otro participante envió
+const markAsRead = async (bookingId, userId) => {
+  const booking = await getParticipantBooking(bookingId, userId)
+  const { count } = await prisma.message.updateMany({
+    where: { bookingId: booking.id, senderId: { not: userId }, isRead: false },
+    data: { isRead: true }
+  })
+  return { booking, count }
+}
+
+const getUnreadCount = (userId) => prisma.message.count({
+  where: {
+    isRead: false,
+    senderId: { not: userId },
+    booking: { OR: [{ ownerId: userId }, { caregiverId: userId }] }
+  }
+})
+
+module.exports = {
+  CHAT_OPEN_STATUSES,
+  MAX_MESSAGE_LENGTH,
+  listConversations,
+  getMessages,
+  sendMessage,
+  markAsRead,
+  getUnreadCount
+}

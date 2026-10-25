@@ -4,8 +4,7 @@ const cors = require('cors')
 const rateLimit = require('express-rate-limit')
 const dotenv = require('dotenv')
 const { createServer } = require('http')
-const { Server } = require('socket.io')
-const { resolveUser } = require('./middlewares/auth.middleware')
+const { setupSocket } = require('./socket')
 
 const authRoutes = require('./routes/auth.routes')
 const userRoutes = require('./routes/user.routes')
@@ -21,12 +20,8 @@ dotenv.config()
 
 const app = express()
 const httpServer = createServer(app)
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    credentials: true
-  }
-})
+// Chat en tiempo real (ver src/socket.js)
+setupSocket(httpServer)
 
 const PORT = process.env.PORT || 3000
 
@@ -68,89 +63,6 @@ app.use('/api/reviews', reviewRoutes)
 app.use('/api/messages', messageRoutes)
 app.use('/api/chatbot', chatbotRoutes)
 app.use('/api/stats', statsRoutes)
-
-
-// Socket.io - autenticacion
-io.use(async (socket, next) => {
-  try {
-    const token = socket.handshake.auth.token
-    if (!token) return next(new Error('Token requerido'))
-    const user = await resolveUser(token)
-    if (!user) return next(new Error('La cuenta ya no existe o está desactivada'))
-    socket.user = user
-    next()
-  } catch {
-    next(new Error('Token invalido'))
-  }
-})
-
-// Socket.io - eventos
-io.on('connection', (socket) => {
-  console.log(`Usuario conectado: ${socket.user.id}`)
-
-  // Unirse a la sala de una reserva
-  // Solo los participantes de la reserva pueden escuchar su sala
-  socket.on('join_booking', async (bookingId) => {
-    try {
-      const prisma = require('./config/db')
-      const booking = await prisma.booking.findUnique({ where: { id: String(bookingId) } })
-      if (!booking || (booking.ownerId !== socket.user.id && booking.caregiverId !== socket.user.id)) {
-        return socket.emit('error', { message: 'No tienes acceso a esta reserva' })
-      }
-      socket.join(booking.id)
-      console.log(`Usuario ${socket.user.id} se unio a reserva ${booking.id}`)
-    } catch {
-      socket.emit('error', { message: 'Error al unirse a la reserva' })
-    }
-  })
-
-  // Enviar mensaje
-  socket.on('send_message', async (data) => {
-    const bookingId = data?.bookingId
-    const content = typeof data?.content === 'string' ? data.content.trim() : ''
-
-    if (!content) return socket.emit('error', { message: 'El mensaje no puede estar vacío' })
-    if (content.length > 1000) return socket.emit('error', { message: 'El mensaje es demasiado largo' })
-
-    try {
-      const prisma = require('./config/db')
-
-      // Verificar que el usuario es parte de la reserva
-      const booking = await prisma.booking.findUnique({
-        where: { id: bookingId }
-      })
-
-      if (!booking) return socket.emit('error', { message: 'Reserva no encontrada' })
-
-      if (booking.ownerId !== socket.user.id && booking.caregiverId !== socket.user.id) {
-        return socket.emit('error', { message: 'No tienes permiso para chatear en esta reserva' })
-      }
-
-      // Guardar mensaje en BD
-      const message = await prisma.message.create({
-        data: {
-          bookingId,
-          senderId: socket.user.id,
-          content
-        },
-        include: {
-          sender: {
-            select: { fullName: true }
-          }
-        }
-      })
-
-      // Emitir el mensaje a todos en la sala
-      io.to(bookingId).emit('new_message', message)
-    } catch (error) {
-      socket.emit('error', { message: 'Error al enviar mensaje' })
-    }
-  })
-
-  socket.on('disconnect', () => {
-    console.log(`Usuario desconectado: ${socket.user.id}`)
-  })
-})
 
 httpServer.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`)

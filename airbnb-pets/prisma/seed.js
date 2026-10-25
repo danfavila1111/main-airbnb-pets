@@ -143,11 +143,28 @@ const main = async () => {
       // Completada con reseña: aparece en el perfil de cuidador2
       { owner: c1, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Luna', from: -40, to: -35, status: 'COMPLETED', review: { rating: 5, comment: 'Elena cuidó a Luna como si fuera suya. Nos mandaba fotos todos los días.' } },
       // Confirmada que empieza hoy: cuidador1 puede "Iniciar cuidado"
-      { owner: c1, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Michi', from: 0, to: 3, status: 'CONFIRMED' },
+      {
+        owner: c1, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Michi', from: 0, to: 3, status: 'CONFIRMED',
+        // [quién escribe, texto, minutos atrás]; el último queda sin leer para cuidador1
+        messages: [
+          ['owner', '¡Hola Diego! Te escribo por la reserva de Michi.', 300],
+          ['caregiver', 'Hola Ana, con gusto. ¿Hay algo que deba saber de Michi?', 290],
+          ['owner', 'Es alérgico al pollo, te dejo su comida especial. Come dos veces al día.', 280],
+          ['caregiver', 'Perfecto, anotado. ¿A qué hora lo traes?', 270],
+          ['owner', 'Tipo 9 a. m. ¿Te sirve?', 20],
+        ],
+      },
       // Pendiente a futuro: cuidador1 puede aceptar o rechazar
       { owner: c2, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Rocky', from: 7, to: 10, status: 'PENDING' },
       // En curso: cuidador2 puede "Finalizar cuidado"
-      { owner: c2, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Copito', from: -2, to: 2, status: 'ACTIVE' },
+      {
+        owner: c2, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Copito', from: -2, to: 2, status: 'ACTIVE',
+        messages: [
+          ['caregiver', 'Hola Bruno, Copito llegó bien y ya comió heno fresco 🐰', 2000],
+          ['owner', '¡Qué bien! Gracias por avisar.', 1990],
+          ['caregiver', 'Hoy estuvo muy activo, le di un rato en el jardín.', 60],
+        ],
+      },
       // Cancelada
       { owner: c3, caregiver: cg3, cgEmail: 'cuidador3@prueba.com', pet: 'Kiwi', from: 5, to: 8, status: 'CANCELLED', cancellationReason: 'Cambio de planes de viaje' },
     ]
@@ -166,12 +183,25 @@ const main = async () => {
           totalPrice,
           platformFee: Math.round(totalPrice * PLATFORM_FEE_PERCENT),
           cancellationReason: b.cancellationReason,
-          createdAt: new Date(day(b.from).getTime() - 5 * DAY_MS),
+          // 5 días antes del inicio, pero nunca en el futuro
+          createdAt: new Date(Math.min(Date.now() - DAY_MS, day(b.from).getTime() - 5 * DAY_MS)),
         },
       })
       if (b.review) {
         await prisma.review.create({
           data: { bookingId: booking.id, reviewerId: b.owner.id, reviewedId: b.caregiver.id, ...b.review },
+        })
+      }
+      // Conversación de ejemplo: todos leídos excepto el último mensaje
+      for (const [i, [who, content, minutesAgo]] of (b.messages || []).entries()) {
+        await prisma.message.create({
+          data: {
+            bookingId: booking.id,
+            senderId: who === 'owner' ? b.owner.id : b.caregiver.id,
+            content,
+            isRead: i < b.messages.length - 1,
+            sentAt: new Date(Date.now() - minutesAgo * 60000),
+          },
         })
       }
     }

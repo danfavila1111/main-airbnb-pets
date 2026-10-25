@@ -8,6 +8,7 @@ const {
 } = require('../services/booking.service')
 const { createBookingSchema, cancelBookingSchema } = require('../validations/booking.validation')
 const { handleError } = require('../utils/errors')
+const { emitToParticipants } = require('../socket')
 
 const createBookingController = async (req, res) => {
   try {
@@ -16,6 +17,7 @@ const createBookingController = async (req, res) => {
       ownerId: req.user.id,
       ...data
     })
+    notifyUpdate(booking)
     res.status(201).json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -31,10 +33,15 @@ const getMyBookingsController = async (req, res) => {
   }
 }
 
+// Avisa en tiempo real a ambos participantes que la reserva cambió de estado
+const notifyUpdate = (booking) =>
+  emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
+
 // Acciones del cuidador sobre una reserva (confirmar, iniciar, finalizar)
 const caregiverAction = (action) => async (req, res) => {
   try {
     const booking = await action(req.params.id, req.user.id)
+    notifyUpdate(booking)
     res.json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -45,6 +52,7 @@ const cancelBookingController = async (req, res) => {
   try {
     const { reason } = cancelBookingSchema.parse(req.body || {})
     const booking = await cancelBooking(req.params.id, req.user.id, reason)
+    notifyUpdate(booking)
     res.json(booking)
   } catch (error) {
     handleError(res, error, 400)

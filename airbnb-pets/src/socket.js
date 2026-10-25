@@ -1,0 +1,63 @@
+const { Server } = require('socket.io')
+const prisma = require('./config/db')
+const { resolveUser } = require('./middlewares/auth.middleware')
+
+let io = null
+
+// Cada usuario escucha su sala personal; así recibe mensajes de todas sus reservas
+const userRoom = (userId) => `user:${userId}`
+
+const setupSocket = (httpServer) => {
+  io = new Server(httpServer, {
+    cors: {
+      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+      credentials: true
+    }
+  })
+
+  // Autenticación: token válido y cuenta activa
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth.token
+      if (!token) return next(new Error('Token requerido'))
+      const user = await resolveUser(token)
+      if (!user) return next(new Error('La cuenta ya no existe o está desactivada'))
+      socket.user = user
+      next()
+    } catch {
+      next(new Error('Token invalido'))
+    }
+  })
+
+  io.on('connection', (socket) => {
+    socket.join(userRoom(socket.user.id))
+
+    // Indicador "escribiendo...": se reenvía solo al otro participante de la reserva
+    socket.on('typing', async ({ bookingId, isTyping } = {}) => {
+      try {
+        if (!bookingId) return
+        const booking = await prisma.booking.findUnique({
+          where: { id: String(bookingId) },
+          select: { ownerId: true, caregiverId: true }
+        })
+        if (!booking) return
+        const me = socket.user.id
+        if (booking.ownerId !== me && booking.caregiverId !== me) return
+        const other = booking.ownerId === me ? booking.caregiverId : booking.ownerId
+        io.to(userRoom(other)).emit('typing', { bookingId: String(bookingId), userId: me, isTyping: !!isTyping })
+      } catch {
+        // Un indicador perdido no es crítico
+      }
+    })
+  })
+
+  return io
+}
+
+// Envía un evento a los dos participantes de una reserva
+const emitToParticipants = (booking, event, payload) => {
+  if (!io) return
+  io.to(userRoom(booking.ownerId)).to(userRoom(booking.caregiverId)).emit(event, payload)
+}
+
+module.exports = { setupSocket, emitToParticipants }

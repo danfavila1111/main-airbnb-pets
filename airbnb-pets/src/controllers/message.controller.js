@@ -1,36 +1,54 @@
-const prisma = require('../config/db')
+const messageService = require('../services/message.service')
+const { emitToParticipants } = require('../socket')
+const { handleError } = require('../utils/errors')
 
-const getMessages = async (req, res) => {
+// Los errores de "no encontrada" llevan status 404; el resto son de validación
+const fail = (res, error) => handleError(res, error, error.status || 400)
+
+const getConversations = async (req, res) => {
   try {
-    const { bookingId } = req.params
-
-    // Verificar que el usuario es parte de la reserva
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId }
-    })
-
-    if (!booking) {
-      return res.status(404).json({ error: 'Reserva no encontrada' })
-    }
-
-    if (booking.ownerId !== req.user.id && booking.caregiverId !== req.user.id) {
-      return res.status(403).json({ error: 'No tienes permiso para ver estos mensajes' })
-    }
-
-    const messages = await prisma.message.findMany({
-      where: { bookingId },
-      include: {
-        sender: {
-          select: { fullName: true }
-        }
-      },
-      orderBy: { sentAt: 'asc' }
-    })
-
-    res.json(messages)
+    res.json(await messageService.listConversations(req.user.id))
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
-module.exports = { getMessages }
+const getUnreadCount = async (req, res) => {
+  try {
+    res.json({ count: await messageService.getUnreadCount(req.user.id) })
+  } catch (error) {
+    handleError(res, error)
+  }
+}
+
+const getMessages = async (req, res) => {
+  try {
+    res.json(await messageService.getMessages(req.params.bookingId, req.user.id))
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+const sendMessage = async (req, res) => {
+  try {
+    const { booking, message } = await messageService.sendMessage(req.params.bookingId, req.user.id, req.body?.content)
+    emitToParticipants(booking, 'new_message', message)
+    res.status(201).json(message)
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+const markAsRead = async (req, res) => {
+  try {
+    const { booking, count } = await messageService.markAsRead(req.params.bookingId, req.user.id)
+    if (count > 0) {
+      emitToParticipants(booking, 'messages_read', { bookingId: booking.id, readerId: req.user.id })
+    }
+    res.json({ count })
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+module.exports = { getConversations, getUnreadCount, getMessages, sendMessage, markAsRead }
