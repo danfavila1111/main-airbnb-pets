@@ -5,7 +5,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 ## Repo único (la raíz): `github.com/danfavila1111/main-airbnb-pets`
 - `airbnb-pets/` → backend: Express 5, Prisma 6, PostgreSQL, Socket.io, Zod 4. Puerto 3000.
 - `airbnb-pets-frontend/` → React 18, Vite 5, Tailwind 3. Puerto 5173; proxy de `/api` y `/socket.io`.
-- Los repos antiguos `airbnb-pets` y `airbnb-pets-frontend` en GitHub ya no se usan.
+- Los repos antiguos `airbnb-pets` y `airbnb-pets-frontend` fueron eliminados de GitHub.
 - `airbnb-pets/INICIAR APP/terminal.txt` son notas del usuario: no commitear.
 
 ## Comandos
@@ -31,4 +31,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Actualizar este archivo si una etapa cambia algo de lo que dice.
 
 ## Pendiente
-Interfaz del chatbot (`POST /api/chatbot`, Groq), pagos de prueba (tabla `payments`), refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
+Siguiente: interfaz del chatbot (`POST /api/chatbot`, Groq; la clave en `airbnb-pets/.env` ya fue rotada y funciona). Luego: pagos de prueba (tabla `payments`), refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
