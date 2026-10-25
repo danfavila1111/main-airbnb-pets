@@ -1,5 +1,8 @@
 const prisma = require('../config/db')
 const { createCaregiverProfileSchema, updateCaregiverProfileSchema } = require('../validations/caregiver.validation')
+const { handleError } = require('../utils/errors')
+
+const normalize = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 const createProfile = async (req, res) => {
   try {
@@ -13,28 +16,32 @@ const createProfile = async (req, res) => {
       return res.status(400).json({ error: 'Ya tienes un perfil de cuidador' })
     }
 
+    // TODO: cuando exista el panel de administración, crear con isApproved: false
     const profile = await prisma.caregiverProfile.create({
       data: {
         ...data,
-        userId: req.user.id
+        userId: req.user.id,
+        isApproved: true
       }
     })
 
     res.status(201).json(profile)
   } catch (error) {
-    if (error.name === 'ZodError') {
-      return res.status(400).json({
-        error: 'Datos invalidos',
-        details: error.errors.map(e => e.message)
-      })
-    }
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
 const updateProfile = async (req, res) => {
   try {
     const data = updateCaregiverProfileSchema.parse(req.body)
+
+    const existing = await prisma.caregiverProfile.findUnique({
+      where: { userId: req.user.id }
+    })
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Aún no tienes un perfil de cuidador' })
+    }
 
     const profile = await prisma.caregiverProfile.update({
       where: { userId: req.user.id },
@@ -43,40 +50,34 @@ const updateProfile = async (req, res) => {
 
     res.json(profile)
   } catch (error) {
-    if (error.name === 'ZodError') {
-      return res.status(400).json({
-        error: 'Datos invalidos',
-        details: error.errors.map(e => e.message)
-      })
-    }
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
 const getCaregivers = async (req, res) => {
   try {
-    const { city, petType, minRating } = req.query
+    const { city, petType, minRating, maxPrice } = req.query
 
     const where = {
-      isApproved: true
-    }
-
-    if (city) {
-      where.city = {
-        contains: city,
-        mode: 'insensitive'
-      }
+      isApproved: true,
+      user: { isActive: true }
     }
 
     if (petType) {
       where.acceptedPetTypes = {
-        has: petType.toUpperCase()
+        has: String(petType).toUpperCase()
       }
     }
 
-    if (minRating) {
+    if (minRating && !Number.isNaN(parseFloat(minRating))) {
       where.ratingAvg = {
         gte: parseFloat(minRating)
+      }
+    }
+
+    if (maxPrice && !Number.isNaN(parseFloat(maxPrice))) {
+      where.pricePerNight = {
+        lte: parseFloat(maxPrice)
       }
     }
 
@@ -85,19 +86,21 @@ const getCaregivers = async (req, res) => {
       include: {
         user: {
           select: {
-            fullName: true,
-            email: true
+            fullName: true
           }
         }
       },
-      orderBy: {
-        ratingAvg: 'desc'
-      }
+      orderBy: [
+        { ratingAvg: 'desc' },
+        { createdAt: 'desc' }
+      ]
     })
 
-    res.json(caregivers)
+    // Filtro de ciudad sin distinguir tildes ni mayúsculas ("Bogota" = "Bogotá")
+    const wanted = city ? normalize(city) : null
+    res.json(wanted ? caregivers.filter(c => normalize(c.city).includes(wanted)) : caregivers)
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
@@ -111,7 +114,7 @@ const getCaregiverById = async (req, res) => {
         user: {
           select: {
             fullName: true,
-            email: true
+            createdAt: true
           }
         }
       }
@@ -123,7 +126,7 @@ const getCaregiverById = async (req, res) => {
 
     res.json(caregiver)
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
