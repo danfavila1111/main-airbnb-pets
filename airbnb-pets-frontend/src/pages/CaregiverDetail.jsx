@@ -1,409 +1,328 @@
-import { useState, useEffect } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
-import { getCaregiverById } from '../services/caregivers.service'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, MapPin, Users, CalendarDays, Star, ShieldCheck, PawPrint, CheckCircle2, LogIn } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import api from '../services/api'
-import Navbar from '../components/Navbar'
+import { useToast } from '../context/ToastContext'
+import { AdaptiveLayout } from '../components/layout/PublicLayout'
+import { Alert, Avatar, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Stars } from '../components/ui'
+import { getCaregiver, getCaregiverReviews } from '../services/caregivers.service'
+import { getMyPets } from '../services/pets.service'
+import { createBooking } from '../services/bookings.service'
+import { MAX_NIGHTS, PLATFORM_FEE_PERCENT, SPECIES_MAP } from '../constants'
+import { addDays, formatCOP, formatDate, getErrorMessage, memberSince, nightsBetween, plural, todayISO } from '../utils/format'
 
-const petEmojis = { DOG: '🐶', CAT: '🐱', RABBIT: '🐰', BIRD: '🦜', OTHER: '🐾' }
-const petLabels = { DOG: 'Perros', CAT: 'Gatos', RABBIT: 'Conejos', BIRD: 'Aves', OTHER: 'Otros' }
+const validateBooking = (b, pets, caregiver) => {
+  const errors = {}
+  const pet = pets.find(p => p.id === b.petId)
+  if (!b.petId) errors.petId = 'Selecciona una mascota'
+  else if (pet && !caregiver.acceptedPetTypes.includes(pet.species)) {
+    errors.petId = `Este cuidador no acepta ${SPECIES_MAP[pet.species].plural.toLowerCase()}`
+  }
+  if (!b.startDate) errors.startDate = 'Elige la fecha de llegada'
+  else if (b.startDate < todayISO()) errors.startDate = 'La fecha no puede estar en el pasado'
+  if (!b.endDate) errors.endDate = 'Elige la fecha de salida'
+  else if (b.startDate && b.endDate <= b.startDate) errors.endDate = 'Debe ser posterior a la llegada'
+  else if (nightsBetween(b.startDate, b.endDate) > MAX_NIGHTS) errors.endDate = `Máximo ${MAX_NIGHTS} noches`
+  return errors
+}
 
-const CaregiverDetail = () => {
-  const { id } = useParams()
-  const { user } = useAuth()
+const BookingPanel = ({ caregiver }) => {
+  const { isAuthenticated, isOwner, user } = useAuth()
+  const toast = useToast()
   const navigate = useNavigate()
-  const [caregiver, setCaregiver] = useState(null)
-  const [reviews, setReviews] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [booking, setBooking] = useState({
-    petId: '',
-    startDate: '',
-    endDate: ''
-  })
-  const [bookingLoading, setBookingLoading] = useState(false)
-  const [bookingError, setBookingError] = useState('')
-  const [bookingSuccess, setBookingSuccess] = useState(false)
   const [pets, setPets] = useState([])
+  const [petsLoading, setPetsLoading] = useState(isOwner)
+  const [form, setForm] = useState({ petId: '', startDate: '', endDate: '' })
+  const [submitted, setSubmitted] = useState(false)
+  const [serverError, setServerError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [caregiverData, reviewsData] = await Promise.all([
-          getCaregiverById(id),
-          api.get(`/reviews/caregiver/${id}`).then(r => r.data)
-        ])
-        setCaregiver(caregiverData)
-        setReviews(reviewsData)
-
-        if (user?.role === 'OWNER') {
-          const petsData = await api.get('/pets').then(r => r.data)
-          setPets(petsData)
-        }
-      } catch (error) {
-        console.error(error)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchData()
-  }, [id, user])
-
-  const calculateNights = () => {
-    if (!booking.startDate || !booking.endDate) return 0
-    const start = new Date(booking.startDate)
-    const end = new Date(booking.endDate)
-    return Math.ceil((end - start) / (1000 * 60 * 60 * 24))
-  }
-
-  const pricePerNight = 35000
-  const nights = calculateNights()
-  const total = nights * pricePerNight
-  const platformFee = total * 0.15
-
-  const handleBooking = async () => {
-    if (!user) {
-      navigate('/login')
-      return
-    }
-    if (!booking.petId || !booking.startDate || !booking.endDate) {
-      setBookingError('Completa todos los campos')
-      return
-    }
-    setBookingError('')
-    setBookingLoading(true)
-    try {
-      await api.post('/bookings', {
-        caregiverId: caregiver.userId,
-        petId: booking.petId,
-        startDate: booking.startDate,
-        endDate: booking.endDate
+    if (!isOwner) return
+    getMyPets()
+      .then(list => {
+        setPets(list)
+        // Preseleccionar si solo hay una mascota compatible
+        const compatible = list.filter(p => caregiver.acceptedPetTypes.includes(p.species))
+        if (compatible.length === 1) setForm(f => ({ ...f, petId: compatible[0].id }))
       })
-      setBookingSuccess(true)
+      .catch(() => {})
+      .finally(() => setPetsLoading(false))
+  }, [isOwner, caregiver.acceptedPetTypes])
+
+  const errors = validateBooking(form, pets, caregiver)
+  const nights = nightsBetween(form.startDate, form.endDate)
+  const subtotal = nights * caregiver.pricePerNight
+  const fee = Math.round(subtotal * PLATFORM_FEE_PERCENT)
+
+  const set = (field) => (e) => {
+    const value = e.target.value
+    setServerError('')
+    setForm(f => {
+      const next = { ...f, [field]: value }
+      // Si la salida queda antes de la llegada, se mueve al día siguiente
+      if (field === 'startDate' && value && (!f.endDate || f.endDate <= value)) next.endDate = addDays(value, 1)
+      return next
+    })
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setSubmitted(true)
+    if (Object.keys(errors).length) return
+    setLoading(true)
+    try {
+      await createBooking({ caregiverId: caregiver.userId, ...form })
+      toast.success('¡Solicitud enviada! El cuidador debe confirmarla.')
+      navigate('/my-bookings?status=PENDING')
     } catch (err) {
-      setBookingError(err.response?.data?.error || 'Error al crear la reserva')
+      setServerError(getErrorMessage(err, 'No se pudo crear la reserva'))
     } finally {
-      setBookingLoading(false)
+      setLoading(false)
     }
   }
 
-  if (loading) {
-    return (
-      <div style={{ backgroundColor: 'var(--bg-primary)', minHeight: '100vh' }}>
-        <Navbar />
-        <div className="max-w-6xl mx-auto px-6 pt-24">
-          <div className="h-64 rounded-2xl animate-pulse" style={{ backgroundColor: 'var(--bg-card)' }}></div>
-        </div>
+  const header = (
+    <div className="mb-5 flex items-end justify-between">
+      <div>
+        <p className="text-2xl font-bold text-fg">{formatCOP(caregiver.pricePerNight)}</p>
+        <p className="text-xs text-muted">por noche</p>
       </div>
+      {caregiver.ratingAvg > 0 && (
+        <span className="flex items-center gap-1 text-sm text-soft">
+          <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> {caregiver.ratingAvg.toFixed(1)}
+        </span>
+      )}
+    </div>
+  )
+
+  if (!isAuthenticated) {
+    return (
+      <Card>
+        {header}
+        <p className="mb-4 text-sm text-muted">Inicia sesión como dueño de mascota para reservar con este cuidador.</p>
+        <Button to="/login" state={{ from: `/caregivers/${caregiver.id}` }} fullWidth leftIcon={LogIn}>Iniciar sesión para reservar</Button>
+        <Button to="/register" variant="ghost" fullWidth className="mt-2">Crear cuenta gratis</Button>
+      </Card>
     )
   }
 
-  if (!caregiver) {
+  if (!isOwner) {
     return (
-      <div style={{ backgroundColor: 'var(--bg-primary)', minHeight: '100vh' }}>
-        <Navbar />
-        <div className="max-w-6xl mx-auto px-6 pt-24 text-center">
-          <p className="text-4xl mb-4">😕</p>
-          <p className="text-white font-medium">Cuidador no encontrado</p>
-          <Link to="/caregivers" className="text-sm mt-4 inline-block"
-            style={{ color: 'var(--accent-purple-light)' }}>
-            ← Volver a explorar
-          </Link>
-        </div>
-      </div>
+      <Card>
+        {header}
+        <Alert tone="info">
+          {caregiver.userId === user?.id
+            ? 'Así ven los dueños tu perfil público.'
+            : 'Solo las cuentas de dueños de mascotas pueden hacer reservas.'}
+        </Alert>
+        {caregiver.userId === user?.id && <Button to="/caregiver-profile" variant="secondary" fullWidth className="mt-4">Editar mi perfil</Button>}
+      </Card>
     )
   }
 
   return (
-    <div style={{ backgroundColor: 'var(--bg-primary)', minHeight: '100vh' }}>
-      <Navbar />
-
-      <div className="max-w-6xl mx-auto px-6 pt-24 pb-16">
-
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
-          <Link to="/caregivers" className="hover:text-white transition">Explorar</Link>
-          <span>›</span>
-          <span className="text-white">{caregiver.user?.fullName}</span>
+    <Card>
+      {header}
+      {petsLoading ? (
+        <Skeleton className="h-40" />
+      ) : pets.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line p-5 text-center">
+          <PawPrint className="mx-auto h-8 w-8 text-muted" />
+          <p className="mt-3 text-sm text-soft">Necesitas registrar una mascota antes de reservar.</p>
+          <Button to="/my-pets" size="sm" className="mt-4">Registrar mascota</Button>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {serverError && <Alert>{serverError}</Alert>}
+          <Select label="Mascota" required value={form.petId} onChange={set('petId')} error={submitted ? errors.petId : form.petId && errors.petId}>
+            <option value="">Selecciona tu mascota</option>
+            {pets.map(p => {
+              const accepted = caregiver.acceptedPetTypes.includes(p.species)
+              return (
+                <option key={p.id} value={p.id} disabled={!accepted}>
+                  {SPECIES_MAP[p.species]?.emoji} {p.name}{accepted ? '' : ' (no aceptada)'}
+                </option>
+              )
+            })}
+          </Select>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Llegada" required type="date" value={form.startDate} min={todayISO()} onChange={set('startDate')} error={submitted && errors.startDate} />
+            <Input label="Salida" required type="date" value={form.endDate} min={form.startDate ? addDays(form.startDate, 1) : addDays(todayISO(), 1)} onChange={set('endDate')} error={(submitted || form.endDate) && errors.endDate} />
+          </div>
 
-        <div className="flex gap-8">
-
-          {/* Columna izquierda */}
-          <div className="flex-1">
-
-            {/* Header del perfil */}
-            <div className="flex items-start gap-4 mb-6">
-              <div className="w-20 h-20 rounded-2xl flex items-center justify-center text-3xl font-bold flex-shrink-0"
-                style={{ backgroundColor: 'var(--accent-purple)' }}>
-                {caregiver.user?.fullName?.charAt(0)}
+          {nights > 0 && !errors.endDate && (
+            <dl className="space-y-2 rounded-xl bg-surface p-4 text-sm animate-fade-in">
+              <div className="flex justify-between text-soft">
+                <dt>{formatCOP(caregiver.pricePerNight)} × {plural(nights, 'noche')}</dt>
+                <dd>{formatCOP(subtotal)}</dd>
               </div>
-              <div>
-                <h1 className="text-3xl font-bold text-white mb-1">{caregiver.user?.fullName}</h1>
-                <p className="text-sm mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  📍 {caregiver.city}
-                </p>
-                <div className="flex items-center gap-4">
-                  <span className="flex items-center gap-1 text-sm">
-                    <span className="text-yellow-400">★</span>
-                    <span className="text-white font-medium">{caregiver.ratingAvg > 0 ? caregiver.ratingAvg.toFixed(1) : 'Nuevo'}</span>
-                    <span style={{ color: 'var(--text-muted)' }}>({reviews.length} reseñas)</span>
-                  </span>
-                  <span className="text-sm px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-                    ✓ Verificado
-                  </span>
+              <div className="flex justify-between text-muted">
+                <dt>Tarifa de servicio (incluida)</dt>
+                <dd>{formatCOP(fee)}</dd>
+              </div>
+              <div className="flex justify-between border-t border-line pt-2 font-semibold text-fg">
+                <dt>Total</dt>
+                <dd>{formatCOP(subtotal)}</dd>
+              </div>
+            </dl>
+          )}
+
+          <Button type="submit" size="lg" fullWidth loading={loading} leftIcon={CalendarDays}>
+            {loading ? 'Enviando solicitud...' : 'Solicitar reserva'}
+          </Button>
+          <p className="text-center text-xs text-muted">No se cobra nada hasta que el cuidador confirme.</p>
+        </form>
+      )}
+    </Card>
+  )
+}
+
+const CaregiverDetail = () => {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [caregiver, setCaregiver] = useState(null)
+  const [reviews, setReviews] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const cg = await getCaregiver(id)
+        if (cancelled) return
+        setCaregiver(cg)
+        // Las reseñas se asocian al usuario del cuidador, no al id del perfil
+        const revs = await getCaregiverReviews(cg.userId).catch(() => [])
+        if (!cancelled) setReviews(revs)
+      } catch (err) {
+        if (cancelled) return
+        toast.error(err.response?.status === 404 ? 'Este cuidador no existe o ya no está disponible' : getErrorMessage(err))
+        navigate('/caregivers', { replace: true })
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [id, navigate, toast])
+
+  const ratingBreakdown = useMemo(() => [5, 4, 3, 2, 1].map(n => ({
+    n, count: reviews.filter(r => r.rating === n).length,
+  })), [reviews])
+
+  return (
+    <AdaptiveLayout>
+      <Link to="/caregivers" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-fg">
+        <ArrowLeft className="h-4 w-4" /> Volver a cuidadores
+      </Link>
+
+      {loading || !caregiver ? (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2"><Skeleton className="h-56" /><Skeleton className="h-40" /></div>
+          <Skeleton className="h-80" />
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
+            {/* Encabezado */}
+            <Card>
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                <Avatar name={caregiver.user?.fullName} size="xl" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-bold text-fg">{caregiver.user?.fullName}</h1>
+                    <Badge tone="success"><ShieldCheck className="h-3 w-3" /> Verificado</Badge>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+                    <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{caregiver.city}</span>
+                    <span className="flex items-center gap-1"><Users className="h-4 w-4" />Hasta {plural(caregiver.maxPets, 'mascota')} a la vez</span>
+                    {caregiver.user?.createdAt && <span>Miembro desde {memberSince(caregiver.user.createdAt)}</span>}
+                  </div>
+                  <div className="mt-3 flex items-center gap-2">
+                    {caregiver.ratingAvg > 0 ? (
+                      <>
+                        <Stars value={caregiver.ratingAvg} />
+                        <span className="text-sm text-soft">{caregiver.ratingAvg.toFixed(1)} · {plural(reviews.length, 'reseña')}</span>
+                      </>
+                    ) : (
+                      <Badge tone="brand">Nuevo en AirbnPets</Badge>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            </Card>
 
-            {/* Galería */}
-            <div className="grid grid-cols-3 gap-3 mb-8 rounded-2xl overflow-hidden">
-              <div className="col-span-1 row-span-2 h-64 flex items-center justify-center"
-                style={{ backgroundColor: 'hsl(240, 35%, 18%)' }}>
-                <span className="text-7xl">🐶</span>
-              </div>
-              <div className="h-32 flex items-center justify-center"
-                style={{ backgroundColor: 'hsl(260, 35%, 18%)' }}>
-                <span className="text-4xl">🌿</span>
-              </div>
-              <div className="h-32 flex items-center justify-center"
-                style={{ backgroundColor: 'hsl(220, 35%, 18%)' }}>
-                <span className="text-4xl">🏠</span>
-              </div>
-              <div className="h-32 flex items-center justify-center"
-                style={{ backgroundColor: 'hsl(200, 35%, 18%)' }}>
-                <span className="text-4xl">🛋️</span>
-              </div>
-              <div className="h-32 flex items-center justify-center relative"
-                style={{ backgroundColor: 'hsl(280, 35%, 18%)' }}>
-                <span className="text-4xl">📸</span>
-                <span className="absolute bottom-2 right-2 text-xs px-2 py-0.5 rounded-md"
-                  style={{ backgroundColor: 'rgba(0,0,0,0.6)', color: 'white' }}>
-                  +8 fotos
-                </span>
-              </div>
-            </div>
+            <Card>
+              <CardHeader title="Sobre mí" />
+              <p className="whitespace-pre-line text-sm leading-relaxed text-soft">{caregiver.bio}</p>
+            </Card>
 
-            {/* Bio */}
-            {caregiver.bio && (
-              <div className="mb-8">
-                <h2 className="text-lg font-bold text-white mb-3">Sobre mí</h2>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {caregiver.bio}
-                </p>
-              </div>
-            )}
-
-            {/* Mascotas que acepta */}
-            <div className="mb-8">
-              <h2 className="text-lg font-bold text-white mb-4">Mascotas que acepta</h2>
-              <div className="flex gap-3">
-                {caregiver.acceptedPetTypes?.map((t, i) => (
-                  <div key={i} className="flex items-center gap-2 px-4 py-2 rounded-xl"
-                    style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                    <span className="text-xl">{petEmojis[t]}</span>
-                    <span className="text-sm text-white">{petLabels[t]}</span>
-                  </div>
+            <Card>
+              <CardHeader title="Mascotas que acepta" />
+              <div className="flex flex-wrap gap-2">
+                {caregiver.acceptedPetTypes.map(t => (
+                  <span key={t} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-soft">
+                    <span className="text-lg">{SPECIES_MAP[t]?.emoji}</span>{SPECIES_MAP[t]?.plural}
+                  </span>
                 ))}
               </div>
-            </div>
-
-            {/* Capacidad */}
-            <div className="mb-8 p-4 rounded-2xl"
-              style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-              <h2 className="text-lg font-bold text-white mb-3">Detalles del servicio</h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">🏠</span>
-                  <div>
-                    <p className="text-sm font-medium text-white">Capacidad máxima</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{caregiver.maxPets} mascota{caregiver.maxPets > 1 ? 's' : ''} simultánea{caregiver.maxPets > 1 ? 's' : ''}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">📍</span>
-                  <div>
-                    <p className="text-sm font-medium text-white">Ciudad</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{caregiver.city}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            </Card>
 
             {/* Reseñas */}
-            <div>
-              <h2 className="text-lg font-bold text-white mb-4">
-                Reseñas ({reviews.length})
-              </h2>
-              {reviews.length === 0 ? (
-                <div className="text-center py-8 rounded-2xl"
-                  style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                  <p className="text-3xl mb-2">⭐</p>
-                  <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    Aún no hay reseñas
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {reviews.map((r, i) => (
-                    <div key={i} className="p-4 rounded-xl"
-                      style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold"
-                          style={{ backgroundColor: 'var(--accent-purple)' }}>
-                          {r.reviewer?.fullName?.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-white">{r.reviewer?.fullName}</p>
-                          <div className="flex">
-                            {[...Array(5)].map((_, j) => (
-                              <span key={j} className="text-xs"
-                                style={{ color: j < r.rating ? '#eab308' : 'var(--text-muted)' }}>★</span>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                      {r.comment && (
-                        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{r.comment}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Columna derecha - Reserva */}
-          <div className="w-80 flex-shrink-0">
-            <div className="sticky top-24 p-6 rounded-2xl"
-              style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <span className="text-2xl font-bold text-white">${pricePerNight.toLocaleString('es-CO')}</span>
-                  <span className="text-sm ml-1" style={{ color: 'var(--text-muted)' }}>/ noche</span>
-                </div>
-                <span className="text-xs px-2 py-1 rounded-full"
-                  style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-                  • Disponible
-                </span>
-              </div>
-
-              {bookingSuccess ? (
-                <div className="text-center py-6">
-                  <p className="text-4xl mb-3">🎉</p>
-                  <p className="text-white font-medium mb-2">¡Reserva enviada!</p>
-                  <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
-                    El cuidador recibirá tu solicitud y la confirmará pronto.
-                  </p>
-                  <Link to="/dashboard"
-                    className="block w-full py-2.5 rounded-xl text-sm font-medium text-center"
-                    style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-                    Ver mis reservas
-                  </Link>
-                </div>
-              ) : (
+            <Card>
+              <CardHeader title={`Reseñas (${reviews.length})`} description={reviews.length ? null : 'Este cuidador aún no tiene reseñas.'} />
+              {reviews.length > 0 && (
                 <>
-                  {/* Fechas */}
-                  <div className="grid grid-cols-2 gap-2 mb-3">
-                    <div>
-                      <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>LLEGADA</label>
-                      <input type="date"
-                        value={booking.startDate}
-                        min={new Date().toISOString().split('T')[0]}
-                        onChange={e => setBooking({ ...booking, startDate: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg text-xs outline-none"
-                        style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
+                  <div className="mb-6 flex flex-col gap-6 rounded-xl bg-surface p-5 sm:flex-row sm:items-center">
+                    <div className="text-center sm:w-32">
+                      <p className="text-4xl font-bold text-fg">{caregiver.ratingAvg.toFixed(1)}</p>
+                      <Stars value={caregiver.ratingAvg} className="mt-1 justify-center" />
                     </div>
-                    <div>
-                      <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>SALIDA</label>
-                      <input type="date"
-                        value={booking.endDate}
-                        min={booking.startDate || new Date().toISOString().split('T')[0]}
-                        onChange={e => setBooking({ ...booking, endDate: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg text-xs outline-none"
-                        style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
+                    <div className="flex-1 space-y-1.5">
+                      {ratingBreakdown.map(({ n, count }) => (
+                        <div key={n} className="flex items-center gap-3 text-xs text-muted">
+                          <span className="w-3">{n}</span>
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-line">
+                            <div className="h-full rounded-full bg-amber-400" style={{ width: `${(count / reviews.length) * 100}%` }} />
+                          </div>
+                          <span className="w-6 text-right">{count}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
-
-                  {/* Mascota */}
-                  {user?.role === 'OWNER' && (
-                    <div className="mb-4">
-                      <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>MASCOTA</label>
-                      <select
-                        value={booking.petId}
-                        onChange={e => setBooking({ ...booking, petId: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg text-xs outline-none"
-                        style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }}>
-                        <option value="">Selecciona tu mascota</option>
-                        {pets.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {petEmojis[p.species]} {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {/* Precio desglosado */}
-                  {nights > 0 && (
-                    <div className="mb-4 p-3 rounded-xl space-y-2"
-                      style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-                      <div className="flex justify-between text-xs">
-                        <span style={{ color: 'var(--text-secondary)' }}>
-                          ${pricePerNight.toLocaleString('es-CO')} × {nights} noches
-                        </span>
-                        <span className="text-white">${total.toLocaleString('es-CO')}</span>
-                      </div>
-                      <div className="flex justify-between text-xs">
-                        <span style={{ color: 'var(--text-secondary)' }}>Tarifa de servicio</span>
-                        <span className="text-white">${platformFee.toLocaleString('es-CO')}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold pt-2"
-                        style={{ borderTop: '1px solid var(--border)' }}>
-                        <span className="text-white">Total</span>
-                        <span className="text-white">${(total + platformFee).toLocaleString('es-CO')}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {bookingError && (
-                    <p className="text-xs mb-3 text-center" style={{ color: '#f87171' }}>{bookingError}</p>
-                  )}
-
-                  <button onClick={handleBooking} disabled={bookingLoading}
-                    className="w-full py-3 rounded-xl font-medium text-sm transition hover:opacity-90 disabled:opacity-50 mb-3"
-                    style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-                    {bookingLoading ? 'Enviando...' : user ? 'Reservar ahora →' : 'Inicia sesión para reservar'}
-                  </button>
-
-                  <button className="w-full py-3 rounded-xl text-sm transition hover:opacity-80"
-                    style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
-                    💬 Enviar mensaje
-                  </button>
-
-                  <p className="text-center text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
-                    No se hace ningún cargo hoy
-                  </p>
+                  <ul className="space-y-4">
+                    {reviews.map(r => (
+                      <li key={r.id} className="border-b border-line pb-4 last:border-0 last:pb-0">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={r.reviewer?.fullName} size="sm" />
+                          <div className="flex-1">
+                            <p className="text-sm font-semibold text-fg">{r.reviewer?.fullName}</p>
+                            <p className="text-xs text-muted">{formatDate(r.createdAt, { month: 'long', year: 'numeric' })}</p>
+                          </div>
+                          <Stars value={r.rating} size="h-3.5 w-3.5" />
+                        </div>
+                        {r.comment && <p className="mt-2.5 text-sm text-soft">{r.comment}</p>}
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )}
+            </Card>
+          </div>
 
-              {/* Garantías */}
-              <div className="mt-4 pt-4 space-y-2" style={{ borderTop: '1px solid var(--border)' }}>
-                {[
-                  '🛡️ Cuidador verificado',
-                  '💳 Pago seguro — solo al confirmar',
-                  '❌ Cancelación gratuita hasta 48h antes',
-                  '💬 Soporte 24/7 durante la estadía',
-                ].map((g, i) => (
-                  <p key={i} className="text-xs" style={{ color: 'var(--text-secondary)' }}>{g}</p>
-                ))}
-              </div>
+          {/* Reserva */}
+          <div className="lg:sticky lg:top-6 lg:self-start space-y-4">
+            <BookingPanel caregiver={caregiver} />
+            <div className="flex items-start gap-3 rounded-2xl border border-line p-4 text-xs text-muted">
+              <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-400" />
+              Puedes cancelar sin costo mientras la reserva esté pendiente o confirmada.
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      )}
+    </AdaptiveLayout>
   )
 }
 
