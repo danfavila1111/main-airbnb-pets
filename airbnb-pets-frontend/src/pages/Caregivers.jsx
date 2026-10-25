@@ -5,8 +5,8 @@ import { AdaptiveLayout } from '../components/layout/PublicLayout'
 import { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, EmptyState, Select, Skeleton } from '../components/ui'
 import { getCaregivers } from '../services/caregivers.service'
-import { CITIES, SPECIES, SPECIES_MAP } from '../constants'
-import { formatCOP, getErrorMessage, plural } from '../utils/format'
+import { LOCALITIES_SORTED, SPECIES, SPECIES_MAP } from '../constants'
+import { formatCOP, getErrorMessage, locationLabel, plural } from '../utils/format'
 
 const SORTS = {
   rating: { label: 'Mejor calificados', fn: (a, b) => b.ratingAvg - a.ratingAvg },
@@ -24,7 +24,7 @@ const CaregiverCard = ({ c }) => (
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold text-fg group-hover:text-brand-300 transition">{c.user?.fullName}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
-          <MapPin className="h-3.5 w-3.5" /> {c.city}
+          <MapPin className="h-3.5 w-3.5" /> {locationLabel(c)}
         </p>
         <div className="mt-1.5 flex items-center gap-1 text-xs">
           {c.ratingAvg > 0 ? (
@@ -67,7 +67,7 @@ const Caregivers = () => {
   const [reloadKey, setReloadKey] = useState(0)
 
   const filters = {
-    city: searchParams.get('city') || '',
+    locality: searchParams.get('locality') || '',
     petType: searchParams.get('petType') || '',
   }
   const sort = SORTS[searchParams.get('sort')] ? searchParams.get('sort') : 'rating'
@@ -89,23 +89,23 @@ const Caregivers = () => {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.city, filters.petType, reloadKey])
+  }, [filters.locality, filters.petType, reloadKey])
 
   const sorted = useMemo(() => [...caregivers].sort(SORTS[sort].fn), [caregivers, sort])
-  const hasFilters = filters.city || filters.petType
+  const hasFilters = filters.locality || filters.petType
 
   return (
     <AdaptiveLayout>
       <PageHeader
-        title="Cuidadores disponibles"
-        description={loading ? 'Buscando cuidadores...' : `${plural(sorted.length, 'cuidador encontrado', 'cuidadores encontrados')}`}
+        title="Cuidadores en Bogotá"
+        description={loading ? 'Buscando cuidadores...' : `${plural(sorted.length, 'cuidador encontrado', 'cuidadores encontrados')}${filters.locality ? ` en ${filters.locality}` : ''}`}
       />
 
       {/* Filtros */}
       <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
-        <Select icon={MapPin} value={filters.city} onChange={e => setParam('city', e.target.value)} aria-label="Ciudad">
-          <option value="">Todas las ciudades</option>
-          {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
+        <Select icon={MapPin} value={filters.locality} onChange={e => setParam('locality', e.target.value)} aria-label="Localidad">
+          <option value="">Todas las localidades</option>
+          {LOCALITIES_SORTED.map(l => <option key={l} value={l}>{l}</option>)}
         </Select>
         <Select icon={PawPrint} value={filters.petType} onChange={e => setParam('petType', e.target.value)} aria-label="Tipo de mascota">
           <option value="">Todas las mascotas</option>
@@ -134,7 +134,7 @@ const Caregivers = () => {
         <EmptyState
           icon="🔍"
           title="No encontramos cuidadores"
-          description={hasFilters ? 'Prueba con otra ciudad o tipo de mascota.' : 'Todavía no hay cuidadores publicados. ¡Vuelve pronto!'}
+          description={hasFilters ? 'Prueba con otra localidad o tipo de mascota.' : 'Todavía no hay cuidadores publicados. ¡Vuelve pronto!'}
           action={hasFilters && <Button variant="secondary" onClick={() => setSearchParams({}, { replace: true })}>Quitar filtros</Button>}
         />
       ) : (

@@ -108,7 +108,7 @@ const Register = () => {
     <AuthLayout
       heading="Tu mascota merece"
       highlight="el mejor cuidado"
-      subheading="Conectamos dueños de mascotas con cuidadores de confianza en toda Colombia."
+      subheading="Conectamos dueños de mascotas con cuidadores de confianza en Bogotá."
     >
       {/* Encabezado y progreso */}
       <div className="mb-8">

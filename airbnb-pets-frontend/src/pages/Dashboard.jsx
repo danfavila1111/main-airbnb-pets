@@ -180,7 +180,7 @@ const Dashboard = () => {
             </>
           ) : (
             <>
-              <ActionCard to="/caregiver-profile" icon={Sparkles} title="Mi perfil de cuidador" desc={profile ? `${profile.city} · ${formatCOP(profile.pricePerNight)}/noche` : 'Crea tu perfil público'} />
+              <ActionCard to="/caregiver-profile" icon={Sparkles} title="Mi perfil de cuidador" desc={profile ? `${profile.locality || 'Sin localidad'} · ${formatCOP(profile.pricePerNight)}/noche` : 'Crea tu perfil público'} />
               <ActionCard to="/my-bookings" icon={CalendarDays} title="Solicitudes" desc="Confirma o rechaza reservas" />
               {profile && <ActionCard to={`/caregivers/${profile.id}`} icon={Search} title="Ver mi perfil público" desc="Así te ven los dueños" />}
             </>

@@ -34,6 +34,10 @@ export const initials = (fullName = '') => {
   return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase()
 }
 
+// "Chapinero, Bogotá" (o solo "Bogotá" si el cuidador aún no tiene localidad)
+export const locationLabel = (profile) =>
+  profile?.locality ? `${profile.locality}, ${profile.city || 'Bogotá'}` : (profile?.city || 'Bogotá')
+
 export const plural = (n, singular, pluralForm = `${singular}s`) => `${n} ${n === 1 ? singular : pluralForm}`
 
 export const memberSince = (date) =>

@@ -42,7 +42,7 @@ const AuthLayout = ({ heading, highlight, subheading, children }) => (
         </ul>
       </div>
 
-      <p className="relative text-xs text-white/30">© {new Date().getFullYear()} AirbnPets · Hecho en Colombia 🇨🇴</p>
+      <p className="relative text-xs text-white/30">© {new Date().getFullYear()} AirbnPets · Hecho en Bogotá 🇨🇴</p>
     </div>
 
     {/* Formulario */}

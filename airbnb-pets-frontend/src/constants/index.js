@@ -31,7 +31,18 @@ export const ROLE_LABEL = {
   ADMIN: 'Administrador',
 }
 
-export const CITIES = ['Bogotá', 'Medellín', 'Cali', 'Barranquilla', 'Cartagena', 'Bucaramanga', 'Pereira', 'Manizales', 'Santa Marta', 'Soacha']
+// Por ahora AirbnPets opera solo en Bogotá (igual que src/config/location.js del backend)
+export const SERVICE_CITY = 'Bogotá'
+
+export const LOCALITIES = [
+  'Usaquén', 'Chapinero', 'Santa Fe', 'San Cristóbal', 'Usme',
+  'Tunjuelito', 'Bosa', 'Kennedy', 'Fontibón', 'Engativá',
+  'Suba', 'Barrios Unidos', 'Teusaquillo', 'Los Mártires', 'Antonio Nariño',
+  'Puente Aranda', 'La Candelaria', 'Rafael Uribe Uribe', 'Ciudad Bolívar', 'Sumapaz',
+]
+
+// Localidades en orden alfabético para los selectores
+export const LOCALITIES_SORTED = [...LOCALITIES].sort((a, b) => a.localeCompare(b, 'es'))
 
 export const PRICE_LIMITS = { min: 10000, max: 1000000 }
 export const MAX_NIGHTS = 60

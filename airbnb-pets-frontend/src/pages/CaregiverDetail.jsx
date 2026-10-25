@@ -9,7 +9,7 @@ import { getCaregiver, getCaregiverReviews } from '../services/caregivers.servic
 import { getMyPets } from '../services/pets.service'
 import { createBooking } from '../services/bookings.service'
 import { MAX_NIGHTS, PLATFORM_FEE_PERCENT, SPECIES_MAP } from '../constants'
-import { addDays, formatCOP, formatDate, getErrorMessage, memberSince, nightsBetween, plural, todayISO } from '../utils/format'
+import { addDays, formatCOP, formatDate, getErrorMessage, locationLabel, memberSince, nightsBetween, plural, todayISO } from '../utils/format'
 
 const validateBooking = (b, pets, caregiver) => {
   const errors = {}
@@ -236,7 +236,7 @@ const CaregiverDetail = () => {
                     <Badge tone="success"><ShieldCheck className="h-3 w-3" /> Verificado</Badge>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-                    <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{caregiver.city}</span>
+                    <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{locationLabel(caregiver)}</span>
                     <span className="flex items-center gap-1"><Users className="h-4 w-4" />Hasta {plural(caregiver.maxPets, 'mascota')} a la vez</span>
                     {caregiver.user?.createdAt && <span>Miembro desde {memberSince(caregiver.user.createdAt)}</span>}
                   </div>

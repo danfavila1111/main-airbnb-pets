@@ -8,7 +8,7 @@ import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, S
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
 import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
-import { formatCOP, formatDate, getErrorMessage, nightsBetween, plural } from '../utils/format'
+import { formatCOP, formatDate, getErrorMessage, locationLabel, nightsBetween, plural } from '../utils/format'
 
 const TABS = [
   { key: 'all', label: 'Todas' },
@@ -95,8 +95,8 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
               {formatDate(b.startDate)} → {formatDate(b.endDate)}
             </span>
             <span>{plural(nights, 'noche')}</span>
-            {isOwner && b.caregiver?.caregiverProfile?.city && (
-              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{b.caregiver.caregiverProfile.city}</span>
+            {isOwner && b.caregiver?.caregiverProfile && (
+              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{locationLabel(b.caregiver.caregiverProfile)}</span>
             )}
           </div>
         </div>

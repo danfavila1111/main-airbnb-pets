@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, ShieldCheck, CreditCard, MessageCircle, ArrowRight, CalendarCheck, UserCheck, Heart, Star } from 'lucide-react'
+import { Search, ShieldCheck, CreditCard, MessageCircle, ArrowRight, CalendarCheck, UserCheck, Heart, Star, MapPin } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { PublicNavbar } from '../components/layout/PublicLayout'
 import { Button, Logo } from '../components/ui'
 import { getStats } from '../services/caregivers.service'
 import { SPECIES } from '../constants'
 
+const POPULAR_LOCALITIES = ['Chapinero', 'Usaquén', 'Suba', 'Teusaquillo', 'Kennedy']
+
 const STEPS = [
-  { icon: Search, title: 'Busca', desc: 'Filtra cuidadores por ciudad y tipo de mascota.' },
+  { icon: Search, title: 'Busca', desc: 'Filtra cuidadores por localidad y tipo de mascota.' },
   { icon: UserCheck, title: 'Elige', desc: 'Revisa perfiles, tarifas y reseñas de otros dueños.' },
   { icon: CalendarCheck, title: 'Reserva', desc: 'Envía tu solicitud y el cuidador la confirma.' },
   { icon: Heart, title: 'Relájate', desc: 'Tu mascota queda en buenas manos mientras no estás.' },
@@ -46,7 +48,7 @@ const Home = () => {
         </div>
         <div className="relative mx-auto max-w-4xl px-4 pb-16 pt-20 text-center sm:px-6 sm:pt-28">
           <span className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-xs sm:text-sm font-medium text-brand-300">
-            🐾 Cuidado de mascotas en toda Colombia
+            <MapPin className="h-4 w-4" /> Cuidado de mascotas en Bogotá
           </span>
           <h1 className="mt-8 text-4xl font-extrabold leading-[1.1] tracking-tight text-fg sm:text-6xl">
             Tu mascota merece el mejor{' '}
@@ -54,7 +56,7 @@ const Home = () => {
             mientras no estás
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base text-soft sm:text-lg">
-            Conectamos dueños de mascotas con cuidadores confiables cerca de ti. Compara perfiles, revisa reseñas y reserva en minutos.
+            Conectamos dueños de mascotas con cuidadores confiables en tu localidad. Compara perfiles, revisa reseñas y reserva en minutos.
           </p>
           <div className="mt-10 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
             <Button to="/caregivers" size="lg" rightIcon={ArrowRight}>Buscar cuidadores</Button>
@@ -65,7 +67,7 @@ const Home = () => {
               <Button to="/caregiver-profile" size="lg" variant="secondary">Mi perfil de cuidador</Button>
             )}
           </div>
-          <div className="mt-10 flex flex-wrap justify-center gap-2">
+          <div className="mt-10 flex flex-wrap justify-center gap-2" aria-label="Buscar por tipo de mascota">
             {SPECIES.map(s => (
               <Link key={s.value} to={`/caregivers?petType=${s.value}`}
                 className="rounded-full border border-line bg-card px-4 py-2 text-sm text-soft transition hover:border-brand-500/50 hover:text-fg">
@@ -73,6 +75,15 @@ const Home = () => {
               </Link>
             ))}
           </div>
+          <p className="mt-6 text-sm text-muted">
+            Localidades populares:{' '}
+            {POPULAR_LOCALITIES.map((l, i) => (
+              <span key={l}>
+                <Link to={`/caregivers?locality=${encodeURIComponent(l)}`} className="text-soft underline-offset-4 hover:text-brand-300 hover:underline">{l}</Link>
+                {i < POPULAR_LOCALITIES.length - 1 && ' · '}
+              </span>
+            ))}
+          </p>
         </div>
       </section>
 
@@ -139,7 +150,7 @@ const Home = () => {
             <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl" />
             <div className="relative max-w-xl">
               <h2 className="text-2xl font-bold text-fg sm:text-3xl">¿Te encantan los animales?</h2>
-              <p className="mt-3 text-soft">Crea tu perfil de cuidador, define tu tarifa y empieza a recibir solicitudes de dueños en tu ciudad.</p>
+              <p className="mt-3 text-soft">Crea tu perfil de cuidador, define tu tarifa y empieza a recibir solicitudes de dueños cerca de ti en Bogotá.</p>
               <Button to="/register?role=CAREGIVER" size="lg" className="mt-8" rightIcon={ArrowRight}>Empezar como cuidador</Button>
             </div>
           </div>
@@ -149,7 +160,7 @@ const Home = () => {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
           <Logo />
-          <p className="text-xs text-muted">© {new Date().getFullYear()} AirbnPets · Hecho con 💜 en Colombia</p>
+          <p className="text-xs text-muted">© {new Date().getFullYear()} AirbnPets · Hecho con 💜 en Bogotá</p>
         </div>
       </footer>
     </div>

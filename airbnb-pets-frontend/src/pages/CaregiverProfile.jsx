@@ -5,19 +5,16 @@ import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
 import { createCaregiverProfile, updateCaregiverProfile } from '../services/caregivers.service'
-import { CITIES, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SPECIES } from '../constants'
+import { LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES } from '../constants'
 import { formatCOP, getErrorMessage, getFieldErrors } from '../utils/format'
 
-const OTHER_CITY = '__other__'
-
-const EMPTY = { bio: '', city: 'Bogotá', customCity: '', address: '', pricePerNight: '', maxPets: 1, acceptedPetTypes: [] }
+const EMPTY = { bio: '', locality: '', address: '', pricePerNight: '', maxPets: 1, acceptedPetTypes: [] }
 
 const fromProfile = (p) => {
-  const known = CITIES.includes(p.city)
   return {
     bio: p.bio || '',
-    city: known ? p.city : OTHER_CITY,
-    customCity: known ? '' : p.city,
+    // Perfiles antiguos pueden no tener localidad (o una que ya no es válida)
+    locality: LOCALITIES.includes(p.locality) ? p.locality : '',
     address: p.address || '',
     pricePerNight: p.pricePerNight ? String(Math.round(p.pricePerNight)) : '',
     maxPets: p.maxPets || 1,
@@ -29,8 +26,7 @@ const validateProfile = (f) => {
   const errors = {}
   const bio = f.bio.trim()
   if (bio.length < 20) errors.bio = `La biografía debe tener al menos 20 caracteres (faltan ${20 - bio.length})`
-  const city = f.city === OTHER_CITY ? f.customCity.trim() : f.city
-  if (city.length < 2) errors.city = 'Escribe el nombre de tu ciudad'
+  if (!f.locality) errors.locality = 'Selecciona tu localidad'
   const price = Number(f.pricePerNight)
   if (!f.pricePerNight) errors.pricePerNight = 'Define tu tarifa por noche'
   else if (price < PRICE_LIMITS.min) errors.pricePerNight = `La tarifa mínima es ${formatCOP(PRICE_LIMITS.min)}`
@@ -41,8 +37,8 @@ const validateProfile = (f) => {
 
 const toPayload = (f) => ({
   bio: f.bio.trim(),
-  city: f.city === OTHER_CITY ? f.customCity.trim() : f.city,
-  address: f.address.trim() || undefined,
+  locality: f.locality,
+  address: f.address.trim(),
   pricePerNight: Number(f.pricePerNight),
   maxPets: f.maxPets,
   acceptedPetTypes: f.acceptedPetTypes,
@@ -171,26 +167,27 @@ const CaregiverProfile = () => {
             </Card>
 
             <Card>
-              <CardHeader title="Ubicación" description="Solo mostramos tu ciudad públicamente." />
+              <CardHeader
+                title="Ubicación"
+                description="Los dueños filtran por localidad. Solo mostramos tu localidad públicamente."
+                action={<Badge tone="brand"><MapPin className="h-3 w-3" />{SERVICE_CITY}</Badge>}
+              />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Select label="Ciudad" required icon={MapPin} value={form.city} onChange={e => set('city', e.target.value)} error={form.city !== OTHER_CITY ? errorFor('city') : null}>
-                  {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
-                  <option value={OTHER_CITY}>Otra ciudad...</option>
+                <Select label="Localidad" required icon={MapPin} value={form.locality} onChange={e => set('locality', e.target.value)} error={errorFor('locality')}>
+                  <option value="">Selecciona tu localidad</option>
+                  {LOCALITIES_SORTED.map(l => <option key={l} value={l}>{l}</option>)}
                 </Select>
-                {form.city === OTHER_CITY && (
-                  <Input label="¿Cuál?" required value={form.customCity} onChange={e => set('customCity', e.target.value)} error={errorFor('city')} placeholder="Nombre de tu ciudad" maxLength={60} />
-                )}
                 <Input
-                  label="Barrio o zona"
+                  label="Barrio"
                   value={form.address}
                   onChange={e => set('address', e.target.value)}
                   error={errorFor('address')}
-                  placeholder="Ej. Chapinero"
+                  placeholder="Ej. Chapinero Alto"
                   hint="Opcional. No compartas tu dirección exacta."
                   maxLength={120}
-                  className={form.city === OTHER_CITY ? 'sm:col-span-2' : ''}
                 />
               </div>
+              <p className="mt-4 text-xs text-muted">Por ahora AirbnPets solo opera en {SERVICE_CITY}.</p>
             </Card>
 
             <Card>
