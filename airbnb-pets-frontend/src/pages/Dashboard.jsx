@@ -1,342 +1,194 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, Clock, CheckCircle2, PawPrint, Search, Sparkles, ArrowRight, Settings, Wallet, ChevronRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import AppLayout, { PageHeader } from '../components/layout/AppLayout'
+import { Alert, Badge, Button, Card, CardHeader, Skeleton } from '../components/ui'
 import { getMyBookings } from '../services/bookings.service'
 import { getMyPets } from '../services/pets.service'
-import { getStats } from '../services/stats.service'
+import { getMe } from '../services/users.service'
+import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
+import { firstName, formatCOP, formatDate, getErrorMessage, plural } from '../utils/format'
 
-const statusColors = {
-  PENDING: { bg: 'rgba(234,179,8,0.15)', color: '#eab308', label: 'Pendiente' },
-  CONFIRMED: { bg: 'rgba(16,185,129,0.15)', color: '#10b981', label: 'Confirmada' },
-  ACTIVE: { bg: 'rgba(59,130,246,0.15)', color: '#3b82f6', label: 'Activa' },
-  COMPLETED: { bg: 'rgba(100,116,139,0.15)', color: '#64748b', label: 'Completada' },
-  CANCELLED: { bg: 'rgba(239,68,68,0.15)', color: '#ef4444', label: 'Cancelada' },
+const greeting = () => {
+  const h = new Date().getHours()
+  if (h < 12) return 'Buenos días'
+  if (h < 19) return 'Buenas tardes'
+  return 'Buenas noches'
 }
 
-const petEmojis = { DOG: '🐶', CAT: '🐱', RABBIT: '🐰', BIRD: '🦜', OTHER: '🐾' }
-
-const Sidebar = ({ active, user, logout }) => {
-  const navigate = useNavigate()
-
-  const handleLogout = () => {
-    logout()
-    navigate('/')
-  }
-
-  const ownerLinks = [
-    { label: 'Inicio', icon: '🏠', path: '/dashboard' },
-    { label: 'Mis reservas', icon: '📅', path: '/my-bookings' },
-    { label: 'Mis mascotas', icon: '🐾', path: '/my-pets' },
-    { label: 'Favoritos', icon: '❤️', path: '/dashboard' },
-  ]
-
-  const caregiverLinks = [
-    { label: 'Inicio', icon: '🏠', path: '/dashboard' },
-    { label: 'Mis reservas', icon: '📅', path: '/my-bookings' },
-    { label: 'Mi perfil', icon: '👤', path: '/caregiver-profile' },
-  ]
-
-  const activityLinks = [
-    { label: 'Mensajes', icon: '💬', path: '/dashboard' },
-    { label: 'Notificaciones', icon: '🔔', path: '/dashboard' },
-    { label: 'Reseñas', icon: '⭐', path: '/dashboard' },
-  ]
-
-  const accountLinks = [
-    { label: 'Mi perfil', icon: '👤', path: '/dashboard' },
-    { label: 'Ajustes', icon: '⚙️', path: '/dashboard' },
-  ]
-
-  const mainLinks = user?.role === 'CAREGIVER' ? caregiverLinks : ownerLinks
-
-  return (
-    <div className="w-56 flex flex-col h-screen fixed left-0 top-0"
-      style={{ backgroundColor: 'var(--bg-secondary)', borderRight: '1px solid var(--border)' }}>
-
-      {/* Logo */}
-      <div className="p-4 flex items-center gap-2" style={{ borderBottom: '1px solid var(--border)' }}>
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-          style={{ backgroundColor: 'var(--accent-purple)' }}>
-          <span className="text-white text-xs">🐾</span>
-        </div>
-        <span className="font-bold text-white">AirbnPets</span>
-      </div>
-
-      {/* User info */}
-      <div className="p-4 flex items-center gap-3" style={{ borderBottom: '1px solid var(--border)' }}>
-        <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold"
-          style={{ backgroundColor: 'var(--accent-purple)' }}>
-          {user?.fullName?.charAt(0)}
-        </div>
-        <div>
-          <p className="text-sm font-medium text-white">{user?.fullName}</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {user?.role === 'OWNER' ? 'Dueño de mascota' : 'Cuidador'}
-          </p>
-        </div>
-      </div>
-
-      {/* Nav */}
-      <div className="flex-1 overflow-y-auto p-3">
-        <p className="text-xs font-medium mb-2 px-2" style={{ color: 'var(--text-muted)' }}>PRINCIPAL</p>
-        {mainLinks.map((l, i) => (
-          <Link key={i} to={l.path}
-            className="flex items-center gap-3 px-3 py-2 rounded-lg mb-1 text-sm transition"
-            style={{
-              backgroundColor: active === l.label ? 'var(--accent-purple)' : 'transparent',
-              color: active === l.label ? 'white' : 'var(--text-secondary)'
-            }}>
-            <span>{l.icon}</span>
-            <span>{l.label}</span>
-          </Link>
-        ))}
-
-        <p className="text-xs font-medium mb-2 mt-4 px-2" style={{ color: 'var(--text-muted)' }}>ACTIVIDAD</p>
-        {activityLinks.map((l, i) => (
-          <Link key={i} to={l.path}
-            className="flex items-center gap-3 px-3 py-2 rounded-lg mb-1 text-sm transition hover:text-white"
-            style={{ color: 'var(--text-secondary)' }}>
-            <span>{l.icon}</span>
-            <span>{l.label}</span>
-          </Link>
-        ))}
-
-        <p className="text-xs font-medium mb-2 mt-4 px-2" style={{ color: 'var(--text-muted)' }}>CUENTA</p>
-        {accountLinks.map((l, i) => (
-          <Link key={i} to={l.path}
-            className="flex items-center gap-3 px-3 py-2 rounded-lg mb-1 text-sm transition hover:text-white"
-            style={{ color: 'var(--text-secondary)' }}>
-            <span>{l.icon}</span>
-            <span>{l.label}</span>
-          </Link>
-        ))}
-      </div>
-
-      {/* Logout */}
-      <div className="p-3" style={{ borderTop: '1px solid var(--border)' }}>
-        <button onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition hover:bg-red-500 hover:text-white"
-          style={{ color: 'var(--text-secondary)' }}>
-          <span>🚪</span>
-          <span>Cerrar sesión</span>
-        </button>
-      </div>
+const StatCard = ({ icon: Icon, label, value, tone, loading }) => (
+  <Card className="flex items-center gap-4">
+    <span className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl ${tone}`}>
+      <Icon className="h-5 w-5" />
+    </span>
+    <div className="min-w-0">
+      {loading ? <Skeleton className="h-7 w-12 rounded-lg" /> : <p className="truncate text-2xl font-bold text-fg">{value}</p>}
+      <p className="text-sm text-muted">{label}</p>
     </div>
-  )
-}
+  </Card>
+)
+
+const ActionCard = ({ to, icon: Icon, title, desc }) => (
+  <Link to={to} className="group flex items-center gap-4 rounded-2xl border border-line bg-card p-5 transition hover:border-brand-500/40 hover:bg-elevated">
+    <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-300 transition group-hover:bg-brand-500/20">
+      <Icon className="h-5 w-5" />
+    </span>
+    <div className="min-w-0 flex-1">
+      <p className="font-semibold text-fg">{title}</p>
+      <p className="truncate text-xs text-muted">{desc}</p>
+    </div>
+    <ChevronRight className="h-4 w-4 text-muted transition group-hover:translate-x-0.5 group-hover:text-soft" />
+  </Link>
+)
 
 const Dashboard = () => {
-  const { user, logout } = useAuth()
+  const { user, isOwner } = useAuth()
   const [bookings, setBookings] = useState([])
   const [pets, setPets] = useState([])
-  const [stats, setStats] = useState(null)
+  const [profile, setProfile] = useState(undefined)
   const [loading, setLoading] = useState(true)
-  const [activeFilter, setActiveFilter] = useState('Todas')
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    const fetchData = async () => {
+    const load = async () => {
       try {
-        const [bookingsData, petsData, statsData] = await Promise.all([
+        const [b, extra] = await Promise.all([
           getMyBookings(),
-          user?.role === 'OWNER' ? getMyPets() : Promise.resolve([]),
-          getStats()
+          isOwner ? getMyPets() : getMe(),
         ])
-        setBookings(bookingsData)
-        setPets(petsData)
-        setStats(statsData)
-      } catch (error) {
-        console.error('Error cargando dashboard:', error)
+        setBookings(b)
+        if (isOwner) setPets(extra)
+        else setProfile(extra.caregiverProfile || null)
+      } catch (err) {
+        setError(getErrorMessage(err, 'No pudimos cargar tu información'))
       } finally {
         setLoading(false)
       }
     }
-    fetchData()
-  }, [user])
+    load()
+  }, [isOwner])
 
-  const filters = ['Todas', 'Confirmadas', 'Próximas', 'Completadas']
+  const stats = useMemo(() => ({
+    pending: bookings.filter(b => b.status === 'PENDING').length,
+    upcoming: bookings.filter(b => ['CONFIRMED', 'ACTIVE'].includes(b.status)).length,
+    completed: bookings.filter(b => b.status === 'COMPLETED').length,
+    earnings: bookings
+      .filter(b => b.status === 'COMPLETED')
+      .reduce((sum, b) => sum + (b.totalPrice - b.platformFee), 0),
+  }), [bookings])
 
-  const filteredBookings = bookings.filter(b => {
-    if (activeFilter === 'Todas') return true
-    if (activeFilter === 'Confirmadas') return b.status === 'CONFIRMED'
-    if (activeFilter === 'Próximas') return b.status === 'PENDING'
-    if (activeFilter === 'Completadas') return b.status === 'COMPLETED'
-    return true
-  })
-
-  const activeBookings = bookings.filter(b => ['PENDING', 'CONFIRMED', 'ACTIVE'].includes(b.status))
-  const totalSpent = bookings.filter(b => b.status === 'COMPLETED').reduce((sum, b) => sum + b.totalPrice, 0)
+  const upcoming = useMemo(() => bookings
+    .filter(b => ['PENDING', 'CONFIRMED', 'ACTIVE'].includes(b.status))
+    .sort((a, b) => new Date(a.startDate) - new Date(b.startDate))
+    .slice(0, 4), [bookings])
 
   return (
-    <div className="min-h-screen flex" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <Sidebar active="Inicio" user={user} logout={logout} />
+    <AppLayout>
+      <PageHeader
+        title={`${greeting()}, ${firstName(user?.fullName)} 👋`}
+        description={isOwner ? 'Este es el resumen de tus mascotas y reservas.' : 'Este es el resumen de tu actividad como cuidador.'}
+        action={isOwner
+          ? <Button to="/caregivers" leftIcon={Search}>Buscar cuidador</Button>
+          : <Button to="/my-bookings" leftIcon={CalendarDays}>Ver solicitudes</Button>}
+      />
 
-      {/* Main content */}
-      <div className="flex-1 ml-56 p-8">
+      {error && <Alert className="mb-6">{error}</Alert>}
 
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-bold text-white">
-            Hola, {user?.fullName?.split(' ')[0]} 👋
-          </h1>
-          <Link to="/caregivers"
-            className="px-4 py-2 rounded-xl text-sm font-medium transition hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-            + Nueva reserva
+      {/* Avisos contextuales */}
+      {!loading && !isOwner && profile === null && (
+        <Alert tone="warning" title="Completa tu perfil de cuidador" className="mb-6">
+          <p>Aún no apareces en las búsquedas. Crea tu perfil con tu tarifa y las mascotas que aceptas.</p>
+          <Link to="/caregiver-profile" className="mt-2 inline-flex items-center gap-1 font-semibold text-amber-300 hover:underline">
+            Crear mi perfil <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </div>
+        </Alert>
+      )}
+      {!loading && isOwner && pets.length === 0 && (
+        <Alert tone="info" title="Registra tu primera mascota" className="mb-6">
+          <p>Necesitas al menos una mascota registrada para poder hacer reservas.</p>
+          <Link to="/my-pets" className="mt-2 inline-flex items-center gap-1 font-semibold text-brand-300 hover:underline">
+            Agregar mascota <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </Alert>
+      )}
+      {!loading && !isOwner && stats.pending > 0 && (
+        <Alert tone="warning" className="mb-6">
+          Tienes {plural(stats.pending, 'solicitud pendiente', 'solicitudes pendientes')} por responder.{' '}
+          <Link to="/my-bookings?status=PENDING" className="font-semibold text-amber-300 hover:underline">Revisar ahora</Link>
+        </Alert>
+      )}
 
-        {/* Stats cards */}
-        {loading ? (
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="h-28 rounded-2xl animate-pulse" style={{ backgroundColor: 'var(--bg-card)' }}></div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            <div className="p-5 rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <span className="text-2xl">📅</span>
-              </div>
-              <p className="text-3xl font-bold text-white">{activeBookings.length}</p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>Reservas activas</p>
-            </div>
-            <div className="p-5 rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <span className="text-2xl">🐾</span>
-              </div>
-              <p className="text-3xl font-bold text-white">{pets.length}</p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                {user?.role === 'OWNER' ? 'Mascotas registradas' : 'Mascotas cuidadas'}
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <span className="text-2xl">💰</span>
-              </div>
-              <p className="text-3xl font-bold text-white">
-                ${totalSpent.toLocaleString('es-CO')}
-              </p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                {user?.role === 'OWNER' ? 'Total invertido' : 'Total ganado'}
-              </p>
-            </div>
-          </div>
-        )}
+      {/* Métricas */}
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard loading={loading} icon={Clock} label="Pendientes" value={stats.pending} tone="bg-amber-500/10 text-amber-400" />
+        <StatCard loading={loading} icon={CalendarDays} label="Confirmadas o en curso" value={stats.upcoming} tone="bg-sky-500/10 text-sky-400" />
+        <StatCard loading={loading} icon={CheckCircle2} label="Completadas" value={stats.completed} tone="bg-emerald-500/10 text-emerald-400" />
+        {isOwner
+          ? <StatCard loading={loading} icon={PawPrint} label="Mascotas" value={pets.length} tone="bg-brand-500/10 text-brand-300" />
+          : <StatCard loading={loading} icon={Wallet} label="Ganancias netas" value={formatCOP(stats.earnings)} tone="bg-brand-500/10 text-brand-300" />}
+      </div>
 
-        {/* Reservas */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-white">Mis reservas</h2>
-            <Link to="/my-bookings" style={{ color: 'var(--accent-purple-light)' }} className="text-sm hover:underline">
-              Ver todas →
-            </Link>
-          </div>
-
-          {/* Filtros */}
-          <div className="flex gap-2 mb-4">
-            {filters.map((f, i) => (
-              <button key={i} onClick={() => setActiveFilter(f)}
-                className="px-4 py-1.5 rounded-lg text-sm transition"
-                style={{
-                  backgroundColor: activeFilter === f ? 'var(--accent-purple)' : 'var(--bg-card)',
-                  color: activeFilter === f ? 'white' : 'var(--text-secondary)',
-                  border: '1px solid var(--border)'
-                }}>
-                {f} {f === 'Todas' && `(${bookings.length})`}
-              </button>
-            ))}
-          </div>
-
-          {/* Lista de reservas */}
+      <div className="grid gap-6 lg:grid-cols-5">
+        {/* Próximas reservas */}
+        <Card className="lg:col-span-3">
+          <CardHeader
+            title="Próximas reservas"
+            description="Pendientes y confirmadas, ordenadas por fecha"
+            action={<Link to="/my-bookings" className="text-sm font-medium text-brand-400 hover:text-brand-300">Ver todas</Link>}
+          />
           {loading ? (
-            <div className="space-y-3">
-              {[...Array(2)].map((_, i) => (
-                <div key={i} className="h-20 rounded-xl animate-pulse" style={{ backgroundColor: 'var(--bg-card)' }}></div>
-              ))}
-            </div>
-          ) : filteredBookings.length === 0 ? (
-            <div className="text-center py-12 rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-              <p className="text-4xl mb-3">📅</p>
-              <p className="font-medium text-white mb-2">No tienes reservas aún</p>
-              <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-                Encuentra un cuidador para tu mascota
-              </p>
-              <Link to="/caregivers"
-                className="px-6 py-2 rounded-xl text-sm font-medium transition hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-                Buscar cuidadores
-              </Link>
+            <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-16" />)}</div>
+          ) : upcoming.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line py-10 text-center">
+              <p className="text-sm text-muted">No tienes reservas próximas</p>
+              {isOwner && <Button to="/caregivers" variant="outline" size="sm" className="mt-4" leftIcon={Search}>Buscar cuidadores</Button>}
             </div>
           ) : (
-            <div className="space-y-3">
-              {filteredBookings.slice(0, 5).map((booking) => {
-                const status = statusColors[booking.status]
+            <ul className="divide-y divide-line">
+              {upcoming.map(b => {
+                const st = BOOKING_STATUS[b.status]
                 return (
-                  <div key={booking.id} className="p-4 rounded-xl flex items-center gap-4"
-                    style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0"
-                      style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                      {petEmojis[booking.pet?.species] || '🐾'}
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-white">
-                        {booking.caregiver?.fullName} · {booking.pet?.name}
-                      </p>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                        📅 {new Date(booking.startDate).toLocaleDateString('es-CO')} —{' '}
-                        {new Date(booking.endDate).toLocaleDateString('es-CO')}
-                        {' '}· 💰 ${booking.totalPrice?.toLocaleString('es-CO')}
-                      </p>
-                    </div>
-                    <span className="text-xs px-3 py-1 rounded-full font-medium"
-                      style={{ backgroundColor: status.bg, color: status.color }}>
-                      {status.label}
-                    </span>
-                  </div>
+                  <li key={b.id}>
+                    <Link to="/my-bookings" className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition hover:bg-white/[0.03]">
+                      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-surface text-xl">
+                        {SPECIES_MAP[b.pet?.species]?.emoji || '🐾'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-fg">
+                          {b.pet?.name} <span className="font-normal text-muted">· {isOwner ? b.caregiver?.fullName : b.owner?.fullName}</span>
+                        </p>
+                        <p className="text-xs text-muted">{formatDate(b.startDate, { day: 'numeric', month: 'short' })} – {formatDate(b.endDate, { day: 'numeric', month: 'short' })}</p>
+                      </div>
+                      <Badge tone={st.tone} dot>{st.label}</Badge>
+                    </Link>
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           )}
-        </div>
+        </Card>
 
-        {/* Mis mascotas (solo para owners) */}
-        {user?.role === 'OWNER' && (
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-white">Mis mascotas</h2>
-              <Link to="/my-pets" style={{ color: 'var(--accent-purple-light)' }} className="text-sm hover:underline">
-                + Agregar
-              </Link>
-            </div>
-            {pets.length === 0 ? (
-              <div className="text-center py-8 rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                <p className="text-3xl mb-2">🐾</p>
-                <p className="text-sm text-white mb-1">No tienes mascotas registradas</p>
-                <Link to="/my-pets" style={{ color: 'var(--accent-purple-light)' }} className="text-xs hover:underline">
-                  Registra tu primera mascota →
-                </Link>
-              </div>
-            ) : (
-              <div className="flex gap-3">
-                {pets.map(pet => (
-                  <div key={pet.id} className="flex items-center gap-3 px-4 py-3 rounded-xl"
-                    style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                    <span className="text-2xl">{petEmojis[pet.species]}</span>
-                    <div>
-                      <p className="text-sm font-medium text-white">{pet.name}</p>
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {pet.breed || pet.species} · {pet.ageYears} años
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        {/* Accesos rápidos */}
+        <div className="space-y-3 lg:col-span-2">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-muted">Accesos rápidos</h2>
+          {isOwner ? (
+            <>
+              <ActionCard to="/caregivers" icon={Search} title="Buscar cuidadores" desc="Encuentra al cuidador ideal" />
+              <ActionCard to="/my-pets" icon={PawPrint} title="Mis mascotas" desc={pets.length ? plural(pets.length, 'mascota registrada', 'mascotas registradas') : 'Registra tu primera mascota'} />
+              <ActionCard to="/my-bookings" icon={CalendarDays} title="Mis reservas" desc="Historial y estado de tus reservas" />
+            </>
+          ) : (
+            <>
+              <ActionCard to="/caregiver-profile" icon={Sparkles} title="Mi perfil de cuidador" desc={profile ? `${profile.city} · ${formatCOP(profile.pricePerNight)}/noche` : 'Crea tu perfil público'} />
+              <ActionCard to="/my-bookings" icon={CalendarDays} title="Solicitudes" desc="Confirma o rechaza reservas" />
+              {profile && <ActionCard to={`/caregivers/${profile.id}`} icon={Search} title="Ver mi perfil público" desc="Así te ven los dueños" />}
+            </>
+          )}
+          <ActionCard to="/settings" icon={Settings} title="Configuración" desc="Datos personales y seguridad" />
+        </div>
       </div>
-    </div>
+    </AppLayout>
   )
 }
 
