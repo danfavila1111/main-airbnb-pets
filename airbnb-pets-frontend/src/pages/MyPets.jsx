@@ -1,309 +1,335 @@
-import { useState, useEffect } from 'react'
-import { useAuth } from '../context/AuthContext'
-import { getMyPets, createPet, deletePet } from '../services/pets.service'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Plus, Pencil, Trash2, Cake, Weight, AlertTriangle, Search, RefreshCw } from 'lucide-react'
+import { useToast } from '../context/ToastContext'
+import AppLayout, { PageHeader } from '../components/layout/AppLayout'
+import { Alert, Button, Card, ConfirmDialog, EmptyState, Input, Modal, Skeleton, Textarea } from '../components/ui'
+import { createPet, deletePet, getMyPets, updatePet } from '../services/pets.service'
+import { SPECIES, SPECIES_FORM, SPECIES_MAP } from '../constants'
+import { getErrorMessage, getFieldErrors, plural } from '../utils/format'
 
-const petEmojis = { DOG: '🐶', CAT: '🐱', RABBIT: '🐰', BIRD: '🦜', OTHER: '🐾' }
-const petLabels = { DOG: 'Perro', CAT: 'Gato', RABBIT: 'Conejo', BIRD: 'Ave', OTHER: 'Otro' }
+const EMPTY_FORM = { name: '', species: 'DOG', breed: '', ageYears: '', weightKg: '', specialNeeds: '' }
 
-const petTypes = [
-  { value: 'DOG', emoji: '🐶', label: 'Perro' },
-  { value: 'CAT', emoji: '🐱', label: 'Gato' },
-  { value: 'RABBIT', emoji: '🐰', label: 'Conejo' },
-  { value: 'BIRD', emoji: '🦜', label: 'Ave' },
-  { value: 'OTHER', emoji: '🐾', label: 'Otro' },
-]
+const validatePet = (f) => {
+  const errors = {}
+  const name = f.name.trim()
+  if (!name) errors.name = 'El nombre es requerido'
+  else if (name.length > 40) errors.name = 'Máximo 40 caracteres'
+  if (f.ageYears !== '') {
+    const age = Number(f.ageYears)
+    if (!Number.isInteger(age) || age < 0) errors.ageYears = 'Ingresa una edad válida en años'
+    else if (age > 40) errors.ageYears = 'La edad máxima es 40 años'
+  }
+  if (SPECIES_FORM[f.species].showWeight && f.weightKg !== '') {
+    const w = Number(f.weightKg)
+    if (Number.isNaN(w) || w <= 0) errors.weightKg = 'Ingresa un peso mayor a 0'
+    else if (w > 150) errors.weightKg = 'El peso máximo es 150 kg'
+  }
+  return errors
+}
+
+const PetCard = ({ pet, onEdit, onDelete }) => {
+  const species = SPECIES_MAP[pet.species]
+  return (
+    <Card className="group flex flex-col">
+      <div className="flex items-start gap-4">
+        <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-surface text-3xl">{species?.emoji}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-semibold text-fg">{pet.name}</p>
+          <p className="truncate text-sm text-muted">{species?.label}{pet.breed ? ` · ${pet.breed}` : ''}</p>
+        </div>
+        <div className="flex gap-1">
+          <Button variant="ghost" size="icon" onClick={() => onEdit(pet)} aria-label={`Editar ${pet.name}`} title="Editar">
+            <Pencil className="h-4 w-4" />
+          </Button>
+          <Button variant="danger-ghost" size="icon" onClick={() => onDelete(pet)} aria-label={`Eliminar ${pet.name}`} title="Eliminar">
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {(pet.ageYears != null || pet.weightKg != null) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {pet.ageYears != null && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-xs text-soft">
+              <Cake className="h-3.5 w-3.5 text-muted" />{pet.ageYears === 0 ? 'Menos de 1 año' : plural(pet.ageYears, 'año')}
+            </span>
+          )}
+          {pet.weightKg != null && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-xs text-soft">
+              <Weight className="h-3.5 w-3.5 text-muted" />{pet.weightKg} kg
+            </span>
+          )}
+        </div>
+      )}
+
+      {pet.specialNeeds && (
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-amber-400" />{pet.specialNeeds}
+        </p>
+      )}
+    </Card>
+  )
+}
 
 const MyPets = () => {
-  const { user, logout } = useAuth()
+  const toast = useToast()
   const [pets, setPets] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showForm, setShowForm] = useState(false)
-  const [formLoading, setFormLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [form, setForm] = useState({
-    name: '',
-    species: 'DOG',
-    breed: '',
-    ageYears: '',
-    weightKg: '',
-    specialNeeds: '',
-  })
-
-  useEffect(() => {
-    fetchPets()
-  }, [])
+  const [loadError, setLoadError] = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingPet, setEditingPet] = useState(null)
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [errors, setErrors] = useState({})
+  const [submitted, setSubmitted] = useState(false)
+  const [serverError, setServerError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [toDelete, setToDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const fetchPets = async () => {
+    setLoading(true)
+    setLoadError('')
     try {
-      const data = await getMyPets()
-      setPets(data)
-    } catch (error) {
-      console.error(error)
+      setPets(await getMyPets())
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'No pudimos cargar tus mascotas'))
     } finally {
       setLoading(false)
     }
   }
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value })
+  useEffect(() => { fetchPets() }, [])
+
+  const openForm = (pet = null) => {
+    setEditingPet(pet)
+    setForm(pet ? {
+      name: pet.name,
+      species: pet.species,
+      breed: pet.breed || '',
+      ageYears: pet.ageYears ?? '',
+      weightKg: pet.weightKg ?? '',
+      specialNeeds: pet.specialNeeds || '',
+    } : EMPTY_FORM)
+    setErrors({})
+    setSubmitted(false)
+    setServerError('')
+    setModalOpen(true)
   }
 
-  const handleSubmit = async () => {
-    setError('')
-    if (!form.name.trim()) {
-      setError('El nombre es requerido')
-      return
+  const set = (field, value) => {
+    const next = { ...form, [field]: value }
+    // Al cambiar de especie se limpian los campos que dejan de aplicar
+    if (field === 'species') {
+      next.breed = ''
+      if (!SPECIES_FORM[value].showWeight) next.weightKg = ''
     }
-    setFormLoading(true)
+    setForm(next)
+    setServerError('')
+    if (submitted) setErrors(validatePet(next))
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    setSubmitted(true)
+    const v = validatePet(form)
+    setErrors(v)
+    if (Object.keys(v).length) return
+
+    const cfg = SPECIES_FORM[form.species]
+    // null borra el valor en el backend (al editar)
+    const payload = {
+      name: form.name.trim(),
+      species: form.species,
+      breed: form.breed.trim() || null,
+      ageYears: form.ageYears !== '' ? Number(form.ageYears) : null,
+      weightKg: cfg.showWeight && form.weightKg !== '' ? Number(form.weightKg) : null,
+      specialNeeds: form.specialNeeds.trim() || null,
+    }
+
+    setSaving(true)
     try {
-      await createPet({
-        name: form.name,
-        species: form.species,
-        breed: form.breed || undefined,
-        ageYears: form.ageYears ? parseInt(form.ageYears) : undefined,
-        weightKg: form.weightKg ? parseFloat(form.weightKg) : undefined,
-        specialNeeds: form.specialNeeds || undefined,
-      })
-      setForm({ name: '', species: 'DOG', breed: '', ageYears: '', weightKg: '', specialNeeds: '' })
-      setShowForm(false)
-      fetchPets()
+      if (editingPet) {
+        const updated = await updatePet(editingPet.id, payload)
+        setPets(ps => ps.map(p => p.id === updated.id ? updated : p))
+        toast.success(`${updated.name} se actualizó correctamente`)
+      } else {
+        const created = await createPet(payload)
+        setPets(ps => [...ps, created])
+        toast.success(`${created.name} ya forma parte de tus mascotas 🎉`)
+      }
+      setModalOpen(false)
     } catch (err) {
-      setError(err.response?.data?.error || 'Error al registrar la mascota')
+      setErrors(getFieldErrors(err))
+      setServerError(getErrorMessage(err, 'No se pudo guardar la mascota'))
     } finally {
-      setFormLoading(false)
+      setSaving(false)
     }
   }
 
-  const handleDelete = async (id) => {
-    if (!confirm('¿Estás seguro de que quieres eliminar esta mascota?')) return
+  const handleDelete = async () => {
+    setDeleting(true)
     try {
-      await deletePet(id)
-      fetchPets()
+      await deletePet(toDelete.id)
+      setPets(ps => ps.filter(p => p.id !== toDelete.id))
+      toast.success(`${toDelete.name} fue eliminada de tu lista`)
+      setToDelete(null)
     } catch (err) {
-      console.error(err)
+      toast.error(getErrorMessage(err, 'No se pudo eliminar la mascota'))
+    } finally {
+      setDeleting(false)
     }
   }
+
+  const cfg = SPECIES_FORM[form.species]
 
   return (
-    <div className="min-h-screen flex" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <AppLayout>
+      <PageHeader
+        title="Mis mascotas"
+        description={loading ? 'Cargando...' : pets.length ? plural(pets.length, 'mascota registrada', 'mascotas registradas') : 'Registra a tus mascotas para poder reservar'}
+        action={pets.length > 0 && <Button leftIcon={Plus} onClick={() => openForm()}>Agregar mascota</Button>}
+      />
 
-      {/* Sidebar */}
-      <div className="w-56 flex flex-col h-screen fixed left-0 top-0"
-        style={{ backgroundColor: 'var(--bg-secondary)', borderRight: '1px solid var(--border)' }}>
-        <div className="p-4 flex items-center gap-2" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-            style={{ backgroundColor: 'var(--accent-purple)' }}>
-            <span className="text-white text-xs">🐾</span>
+      {loadError ? (
+        <Alert title="Algo salió mal">
+          <p>{loadError}</p>
+          <Button variant="secondary" size="sm" className="mt-3" leftIcon={RefreshCw} onClick={fetchPets}>Reintentar</Button>
+        </Alert>
+      ) : loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div>
+      ) : pets.length === 0 ? (
+        <EmptyState
+          icon="🐾"
+          title="Aún no tienes mascotas"
+          description="Agrega a tu primera mascota con sus datos y necesidades para que los cuidadores sepan cómo atenderla."
+          action={<Button leftIcon={Plus} onClick={() => openForm()}>Agregar mi primera mascota</Button>}
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {pets.map(pet => <PetCard key={pet.id} pet={pet} onEdit={openForm} onDelete={setToDelete} />)}
           </div>
-          <span className="font-bold text-white">AirbnPets</span>
-        </div>
-        <div className="p-4 flex items-center gap-3" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold"
-            style={{ backgroundColor: 'var(--accent-purple)' }}>
-            {user?.fullName?.charAt(0)}
-          </div>
-          <div>
-            <p className="text-sm font-medium text-white">{user?.fullName}</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Dueño de mascota</p>
-          </div>
-        </div>
-        <div className="flex-1 p-3">
-          <p className="text-xs font-medium mb-2 px-2" style={{ color: 'var(--text-muted)' }}>PRINCIPAL</p>
-          {[
-            { label: 'Inicio', icon: '🏠', path: '/dashboard' },
-            { label: 'Mis reservas', icon: '📅', path: '/my-bookings' },
-            { label: 'Mis mascotas', icon: '🐾', path: '/my-pets', active: true },
-          ].map((l, i) => (
-            <Link key={i} to={l.path}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg mb-1 text-sm transition"
-              style={{
-                backgroundColor: l.active ? 'var(--accent-purple)' : 'transparent',
-                color: l.active ? 'white' : 'var(--text-secondary)'
-              }}>
-              <span>{l.icon}</span>
-              <span>{l.label}</span>
-            </Link>
-          ))}
-        </div>
-        <div className="p-3" style={{ borderTop: '1px solid var(--border)' }}>
-          <button onClick={logout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition hover:bg-red-500 hover:text-white"
-            style={{ color: 'var(--text-secondary)' }}>
-            <span>🚪</span>
-            <span>Cerrar sesión</span>
-          </button>
-        </div>
-      </div>
+          <Card className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-fg">¿Listo para viajar?</p>
+              <p className="text-sm text-muted">Encuentra un cuidador para tus mascotas.</p>
+            </div>
+            <Button to="/caregivers" variant="outline" leftIcon={Search}>Buscar cuidadores</Button>
+          </Card>
+        </>
+      )}
 
-      {/* Contenido */}
-      <div className="flex-1 ml-56 p-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-bold text-white">Mis mascotas 🐾</h1>
-          <button onClick={() => setShowForm(!showForm)}
-            className="px-4 py-2 rounded-xl text-sm font-medium transition hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-            {showForm ? 'Cancelar' : '+ Agregar mascota'}
-          </button>
-        </div>
+      {/* Formulario */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        closeDisabled={saving}
+        title={editingPet ? `Editar a ${editingPet.name}` : 'Nueva mascota'}
+        description={editingPet ? 'Actualiza la información de tu mascota.' : 'Los campos con * son obligatorios.'}
+        footer={
+          <>
+            <Button variant="secondary" fullWidth onClick={() => setModalOpen(false)} disabled={saving}>Cancelar</Button>
+            <Button type="submit" form="pet-form" fullWidth loading={saving}>
+              {editingPet ? 'Guardar cambios' : 'Agregar mascota'}
+            </Button>
+          </>
+        }
+      >
+        <form id="pet-form" onSubmit={handleSave} noValidate className="space-y-5">
+          {serverError && <Alert>{serverError}</Alert>}
 
-        {/* Formulario */}
-        {showForm && (
-          <div className="p-6 rounded-2xl mb-8"
-            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <h2 className="text-lg font-bold text-white mb-6">Nueva mascota</h2>
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold text-soft">Tipo de mascota<span className="text-brand-400 ml-0.5">*</span></legend>
+            <div className="grid grid-cols-5 gap-2">
+              {SPECIES.map(s => {
+                const selected = form.species === s.value
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => set('species', s.value)}
+                    aria-pressed={selected}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs transition ${
+                      selected ? 'border-brand-500 bg-brand-500/15 text-brand-200' : 'border-line bg-surface text-soft hover:border-line-strong'
+                    }`}
+                  >
+                    <span className="text-xl">{s.emoji}</span>{s.label}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
 
-            {error && (
-              <div className="mb-4 p-3 rounded-lg text-sm"
-                style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }}>
-                {error}
-              </div>
+          <Input
+            label="Nombre"
+            required
+            value={form.name}
+            onChange={e => set('name', e.target.value)}
+            error={errors.name}
+            placeholder="¿Cómo se llama?"
+            maxLength={40}
+          />
+
+          <Input
+            label={cfg.breedLabel}
+            value={form.breed}
+            onChange={e => set('breed', e.target.value)}
+            error={errors.breed}
+            placeholder={cfg.breedPlaceholder}
+            maxLength={60}
+          />
+
+          <div className={`grid gap-4 ${cfg.showWeight ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <Input
+              label="Edad (años)"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="40"
+              step="1"
+              value={form.ageYears}
+              onChange={e => set('ageYears', e.target.value.replace(/[^\d]/g, ''))}
+              error={errors.ageYears}
+              placeholder="Ej. 3"
+              hint="0 si tiene menos de un año"
+            />
+            {cfg.showWeight && (
+              <Input
+                label="Peso (kg)"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.1"
+                value={form.weightKg}
+                onChange={e => set('weightKg', e.target.value)}
+                error={errors.weightKg}
+                placeholder="Ej. 12.5"
+              />
             )}
-
-            {/* Tipo de mascota */}
-            <div className="mb-6">
-              <label className="block text-xs font-medium mb-3" style={{ color: 'var(--text-muted)' }}>
-                TIPO DE MASCOTA
-              </label>
-              <div className="flex gap-3">
-                {petTypes.map(p => (
-                  <button key={p.value} onClick={() => setForm({ ...form, species: p.value })}
-                    className="flex flex-col items-center gap-1 px-4 py-3 rounded-xl transition"
-                    style={{
-                      backgroundColor: form.species === p.value ? 'rgba(124,58,237,0.15)' : 'var(--bg-secondary)',
-                      border: form.species === p.value ? '2px solid var(--accent-purple)' : '1px solid var(--border)',
-                      color: form.species === p.value ? '#8b5cf6' : 'var(--text-secondary)'
-                    }}>
-                    <span className="text-2xl">{p.emoji}</span>
-                    <span className="text-xs">{p.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-                  NOMBRE *
-                </label>
-                <input name="name" value={form.name} onChange={handleChange}
-                  placeholder="Nombre de tu mascota"
-                  className="w-full px-4 py-3 rounded-xl text-sm outline-none"
-                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-                  RAZA
-                </label>
-                <input name="breed" value={form.breed} onChange={handleChange}
-                  placeholder="Ej. Labrador, Siamés..."
-                  className="w-full px-4 py-3 rounded-xl text-sm outline-none"
-                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-                  EDAD (AÑOS)
-                </label>
-                <input name="ageYears" type="number" value={form.ageYears} onChange={handleChange}
-                  placeholder="Ej. 3"
-                  min="0" max="30"
-                  className="w-full px-4 py-3 rounded-xl text-sm outline-none"
-                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-                  PESO (KG)
-                </label>
-                <input name="weightKg" type="number" value={form.weightKg} onChange={handleChange}
-                  placeholder="Ej. 5.5"
-                  min="0" step="0.1"
-                  className="w-full px-4 py-3 rounded-xl text-sm outline-none"
-                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
-              </div>
-            </div>
-
-            <div className="mb-6">
-              <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
-                NECESIDADES ESPECIALES
-              </label>
-              <textarea name="specialNeeds" value={form.specialNeeds} onChange={handleChange}
-                placeholder="Medicamentos, alergias, cuidados especiales..."
-                rows={3}
-                className="w-full px-4 py-3 rounded-xl text-sm outline-none resize-none"
-                style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'white' }} />
-            </div>
-
-            <button onClick={handleSubmit} disabled={formLoading}
-              className="px-6 py-3 rounded-xl font-medium text-sm transition hover:opacity-90 disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-              {formLoading ? 'Guardando...' : 'Guardar mascota →'}
-            </button>
           </div>
-        )}
 
-        {/* Lista de mascotas */}
-        {loading ? (
-          <div className="grid grid-cols-3 gap-4">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="h-48 rounded-2xl animate-pulse"
-                style={{ backgroundColor: 'var(--bg-card)' }}></div>
-            ))}
-          </div>
-        ) : pets.length === 0 ? (
-          <div className="text-center py-20 rounded-2xl"
-            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <p className="text-5xl mb-4">🐾</p>
-            <p className="text-white font-medium mb-2">No tienes mascotas registradas</p>
-            <p className="text-sm mb-6" style={{ color: 'var(--text-secondary)' }}>
-              Agrega tu primera mascota para poder hacer reservas
-            </p>
-            <button onClick={() => setShowForm(true)}
-              className="px-6 py-2.5 rounded-xl text-sm font-medium"
-              style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-              + Agregar mascota
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-4">
-            {pets.map(pet => (
-              <div key={pet.id} className="p-5 rounded-2xl"
-                style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl"
-                    style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                    {petEmojis[pet.species]}
-                  </div>
-                  <button onClick={() => handleDelete(pet.id)}
-                    className="text-xs px-2 py-1 rounded-lg transition hover:opacity-80"
-                    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}>
-                    Eliminar
-                  </button>
-                </div>
-                <h3 className="text-lg font-bold text-white mb-1">{pet.name}</h3>
-                <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-                  {petLabels[pet.species]}{pet.breed ? ` · ${pet.breed}` : ''}
-                </p>
-                <div className="flex gap-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  {pet.ageYears && <span>🎂 {pet.ageYears} años</span>}
-                  {pet.weightKg && <span>⚖️ {pet.weightKg} kg</span>}
-                </div>
-                {pet.specialNeeds && (
-                  <div className="mt-3 p-2 rounded-lg"
-                    style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      💊 {pet.specialNeeds}
-                    </p>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          <Textarea
+            label="Necesidades especiales"
+            value={form.specialNeeds}
+            onChange={e => set('specialNeeds', e.target.value)}
+            error={errors.specialNeeds}
+            placeholder="Medicamentos, alergias, dieta, comportamiento..."
+            rows={3}
+            maxLength={300}
+          />
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={handleDelete}
+        loading={deleting}
+        title={`¿Eliminar a ${toDelete?.name}?`}
+        description="Dejará de aparecer en tu lista y no podrás usarla en nuevas reservas. El historial de reservas se conserva."
+        confirmLabel="Sí, eliminar"
+      />
+    </AppLayout>
   )
 }
 
