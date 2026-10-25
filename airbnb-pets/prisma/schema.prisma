@@ -35,7 +35,8 @@ model CaregiverProfile {
   id               String   @id @default(uuid())
   userId           String   @unique @map("user_id")
   bio              String?
-  city             String
+  city             String   @default("Bogotá")
+  locality         String?
   address          String?
   maxPets          Int      @default(1) @map("max_pets")
   pricePerNight    Float    @default(50000) @map("price_per_night")

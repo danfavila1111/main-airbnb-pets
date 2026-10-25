@@ -39,21 +39,21 @@ const CAREGIVERS = [
     email: 'cuidador1@prueba.com', fullName: 'Diego Cuidador', phone: '+573002220001',
     profile: {
       bio: 'Paseador y cuidador de perros y gatos desde hace 5 años. Vivo en una casa con patio cerrado y trabajo desde casa, así que tu mascota nunca estará sola.',
-      city: 'Bogotá', address: 'Chapinero', pricePerNight: 55000, maxPets: 3, acceptedPetTypes: ['DOG', 'CAT'],
+      city: 'Bogotá', locality: 'Chapinero', address: 'Chapinero Alto', pricePerNight: 55000, maxPets: 3, acceptedPetTypes: ['DOG', 'CAT'],
     },
   },
   {
     email: 'cuidador2@prueba.com', fullName: 'Elena Cuidadora', phone: '+573002220002',
     profile: {
       bio: 'Veterinaria de profesión. Recibo todo tipo de mascotas y puedo administrar medicamentos. Apartamento amplio con zona verde cerca.',
-      city: 'Medellín', address: 'Laureles', pricePerNight: 70000, maxPets: 2, acceptedPetTypes: ['DOG', 'CAT', 'RABBIT', 'BIRD', 'OTHER'],
+      city: 'Bogotá', locality: 'Usaquén', address: 'Cedritos', pricePerNight: 70000, maxPets: 2, acceptedPetTypes: ['DOG', 'CAT', 'RABBIT', 'BIRD', 'OTHER'],
     },
   },
   {
     email: 'cuidador3@prueba.com', fullName: 'Fabián Cuidador', phone: '+573002220003',
     profile: {
       bio: 'Especialista en mascotas pequeñas: aves, conejos, hámsters y tortugas. Tengo experiencia con jaulas, terrarios y dietas especiales.',
-      city: 'Cali', address: 'San Fernando', pricePerNight: 45000, maxPets: 4, acceptedPetTypes: ['BIRD', 'RABBIT', 'OTHER'],
+      city: 'Bogotá', locality: 'Kennedy', address: 'Castilla', pricePerNight: 45000, maxPets: 4, acceptedPetTypes: ['BIRD', 'RABBIT', 'OTHER'],
     },
   },
 ]

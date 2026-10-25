@@ -1,5 +1,6 @@
 const prisma = require('../config/db')
 const { earliestStartDate } = require('../validations/booking.validation')
+const { SERVICE_CITY } = require('../config/location')
 
 const PLATFORM_FEE_PERCENT = 0.15
 const DAY_MS = 1000 * 60 * 60 * 24
@@ -13,7 +14,7 @@ const bookingInclude = {
     select: { fullName: true, phone: true }
   },
   caregiver: {
-    select: { fullName: true, phone: true, caregiverProfile: { select: { id: true, city: true } } }
+    select: { fullName: true, phone: true, caregiverProfile: { select: { id: true, city: true, locality: true } } }
   },
   review: {
     select: { id: true, rating: true, reviewerId: true }
@@ -30,7 +31,7 @@ const createBooking = async ({ ownerId, caregiverId, petId, startDate, endDate }
     where: { userId: caregiverId }
   })
 
-  if (!caregiver || !caregiver.isApproved) {
+  if (!caregiver || !caregiver.isApproved || caregiver.city !== SERVICE_CITY) {
     throw new Error('Cuidador no disponible')
   }
 

@@ -1,8 +1,7 @@
 const prisma = require('../config/db')
 const { createCaregiverProfileSchema, updateCaregiverProfileSchema } = require('../validations/caregiver.validation')
+const { SERVICE_CITY } = require('../config/location')
 const { handleError } = require('../utils/errors')
-
-const normalize = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 const createProfile = async (req, res) => {
   try {
@@ -20,6 +19,7 @@ const createProfile = async (req, res) => {
     const profile = await prisma.caregiverProfile.create({
       data: {
         ...data,
+        city: SERVICE_CITY,
         userId: req.user.id,
         isApproved: true
       }
@@ -45,7 +45,7 @@ const updateProfile = async (req, res) => {
 
     const profile = await prisma.caregiverProfile.update({
       where: { userId: req.user.id },
-      data
+      data: { ...data, city: SERVICE_CITY }
     })
 
     res.json(profile)
@@ -56,11 +56,17 @@ const updateProfile = async (req, res) => {
 
 const getCaregivers = async (req, res) => {
   try {
-    const { city, petType, minRating, maxPrice } = req.query
+    const { locality, petType, minRating, maxPrice } = req.query
 
+    // Solo cuidadores de Bogotá, aprobados y con cuenta activa
     const where = {
+      city: SERVICE_CITY,
       isApproved: true,
       user: { isActive: true }
+    }
+
+    if (locality) {
+      where.locality = String(locality)
     }
 
     if (petType) {
@@ -96,9 +102,7 @@ const getCaregivers = async (req, res) => {
       ]
     })
 
-    // Filtro de ciudad sin distinguir tildes ni mayúsculas ("Bogota" = "Bogotá")
-    const wanted = city ? normalize(city) : null
-    res.json(wanted ? caregivers.filter(c => normalize(c.city).includes(wanted)) : caregivers)
+    res.json(caregivers)
   } catch (error) {
     handleError(res, error)
   }
@@ -120,7 +124,7 @@ const getCaregiverById = async (req, res) => {
       }
     })
 
-    if (!caregiver || !caregiver.isApproved) {
+    if (!caregiver || !caregiver.isApproved || caregiver.city !== SERVICE_CITY) {
       return res.status(404).json({ error: 'Cuidador no encontrado' })
     }
 
