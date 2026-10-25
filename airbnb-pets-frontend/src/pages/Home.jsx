@@ -1,235 +1,157 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useState, useEffect } from 'react'
-import Navbar from '../components/Navbar'
-import { getStats } from '../services/stats.service'
-import { getCaregivers } from '../services/caregivers.service'
+import { Search, ShieldCheck, CreditCard, MessageCircle, ArrowRight, CalendarCheck, UserCheck, Heart, Star } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { PublicNavbar } from '../components/layout/PublicLayout'
+import { Button, Logo } from '../components/ui'
+import { getStats } from '../services/caregivers.service'
+import { SPECIES } from '../constants'
 
-const petTypes = [
-  { emoji: '🐶', label: 'Perros', value: 'DOG' },
-  { emoji: '🐱', label: 'Gatos', value: 'CAT' },
-  { emoji: '🐰', label: 'Conejos', value: 'RABBIT' },
-  { emoji: '🦜', label: 'Aves', value: 'BIRD' },
-  { emoji: '···', label: 'Otros', value: 'OTHER' },
+const STEPS = [
+  { icon: Search, title: 'Busca', desc: 'Filtra cuidadores por ciudad y tipo de mascota.' },
+  { icon: UserCheck, title: 'Elige', desc: 'Revisa perfiles, tarifas y reseñas de otros dueños.' },
+  { icon: CalendarCheck, title: 'Reserva', desc: 'Envía tu solicitud y el cuidador la confirma.' },
+  { icon: Heart, title: 'Relájate', desc: 'Tu mascota queda en buenas manos mientras no estás.' },
 ]
 
-const petEmojis = { DOG: '🐶', CAT: '🐱', RABBIT: '🐰', BIRD: '🦜', OTHER: '🐾' }
+const FEATURES = [
+  { icon: ShieldCheck, title: 'Cuidadores verificados', desc: 'Cada perfil se revisa antes de aparecer en las búsquedas.' },
+  { icon: CreditCard, title: 'Precios claros', desc: 'Ves la tarifa por noche y el total antes de reservar.' },
+  { icon: MessageCircle, title: 'Comunicación directa', desc: 'Coordina detalles con tu cuidador en cada reserva.' },
+]
 
 const Home = () => {
+  const { isAuthenticated, isCaregiver } = useAuth()
   const [stats, setStats] = useState(null)
-  const [caregivers, setCaregivers] = useState([])
-  const [activePet, setActivePet] = useState('DOG')
-  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [statsData, caregiversData] = await Promise.all([
-          getStats(),
-          getCaregivers({ petType: 'DOG' })
-        ])
-        setStats(statsData)
-        setCaregivers(caregiversData.slice(0, 4))
-      } catch (error) {
-        console.error('Error cargando datos:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchData()
+    getStats().then(setStats).catch(() => setStats(null))
   }, [])
 
-  const handlePetFilter = async (petType) => {
-    setActivePet(petType)
-    try {
-      const data = await getCaregivers({ petType })
-      setCaregivers(data.slice(0, 4))
-    } catch (error) {
-      console.error(error)
-    }
-  }
+  const statItems = stats ? [
+    { value: stats.totalCaregivers, label: 'Cuidadores activos' },
+    { value: stats.totalPets, label: 'Mascotas registradas' },
+    { value: stats.totalBookings, label: 'Reservas completadas' },
+    { value: stats.avgRating ?? '—', label: 'Calificación promedio', icon: !!stats.avgRating },
+  ] : []
 
   return (
-    <div style={{ backgroundColor: 'var(--bg-primary)', minHeight: '100vh' }}>
-      <Navbar />
+    <div className="min-h-screen bg-base">
+      <PublicNavbar />
 
       {/* Hero */}
-      <section className="max-w-7xl mx-auto px-6 pt-32 pb-20 flex items-center justify-between gap-12">
-
-        {/* Lado izquierdo */}
-        <div className="flex-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium mb-8"
-            style={{ backgroundColor: 'rgba(124,58,237,0.15)', color: '#8b5cf6', border: '1px solid rgba(124,58,237,0.3)' }}>
-            <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse inline-block"></span>
-            {loading ? '...' : `+${stats?.totalCaregivers || 1200} cuidadores verificados en Colombia`}
-          </div>
-
-          <h1 className="text-6xl font-bold leading-tight mb-6">
-            El hogar que tu<br />
-            mascota{' '}
-            <span style={{ color: '#8b5cf6' }}>merece</span>
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0">
+          <div className="absolute left-1/2 top-0 h-[500px] w-[900px] -translate-x-1/2 rounded-full bg-brand-600/15 blur-3xl" />
+        </div>
+        <div className="relative mx-auto max-w-4xl px-4 pb-16 pt-20 text-center sm:px-6 sm:pt-28">
+          <span className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-xs sm:text-sm font-medium text-brand-300">
+            🐾 Cuidado de mascotas en toda Colombia
+          </span>
+          <h1 className="mt-8 text-4xl font-extrabold leading-[1.1] tracking-tight text-fg sm:text-6xl">
+            Tu mascota merece el mejor{' '}
+            <span className="bg-gradient-to-r from-brand-300 to-brand-500 bg-clip-text text-transparent">cuidado</span>{' '}
+            mientras no estás
           </h1>
-
-          <p className="text-lg mb-10" style={{ color: 'var(--text-secondary)' }}>
-            Conectamos dueños de mascotas con cuidadores de<br />
-            confianza. Tu peludito feliz. Tú, tranquilo.
+          <p className="mx-auto mt-6 max-w-2xl text-base text-soft sm:text-lg">
+            Conectamos dueños de mascotas con cuidadores confiables cerca de ti. Compara perfiles, revisa reseñas y reserva en minutos.
           </p>
-
-          {/* Buscador */}
-          <div className="rounded-2xl p-4 mb-8 flex items-center gap-4"
-            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <div className="flex-1 flex items-center gap-3 px-3">
-              <span>🐾</span>
-              <div>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>TIPO DE MASCOTA</p>
-                <p className="text-sm font-medium text-white">
-                  {petTypes.find(p => p.value === activePet)?.label || 'Perros'}
-                </p>
-              </div>
-            </div>
-            <div style={{ width: '1px', height: '40px', backgroundColor: 'var(--border)' }}></div>
-            <div className="flex-1 flex items-center gap-3 px-3">
-              <span>📍</span>
-              <div>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>CIUDAD</p>
-                <p className="text-sm font-medium text-white">Bogotá, Colombia</p>
-              </div>
-            </div>
-            <div style={{ width: '1px', height: '40px', backgroundColor: 'var(--border)' }}></div>
-            <div className="flex-1 flex items-center gap-3 px-3">
-              <span>📅</span>
-              <div>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>FECHAS</p>
-                <p className="text-sm font-medium text-white">15 – 22 Jun</p>
-              </div>
-            </div>
-            <Link to={`/caregivers?petType=${activePet}`}
-              className="px-6 py-3 rounded-xl font-medium text-sm transition hover:opacity-90"
-              style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-              Buscar →
-            </Link>
-          </div>
-
-          {/* Pills de tipos */}
-          <div className="flex items-center gap-2 mb-10">
-            {petTypes.map((p, i) => (
-              <button key={i}
-                onClick={() => handlePetFilter(p.value)}
-                className="px-4 py-2 rounded-full text-sm transition hover:opacity-80"
-                style={{
-                  backgroundColor: activePet === p.value ? 'var(--accent-purple)' : 'var(--bg-card)',
-                  color: activePet === p.value ? 'white' : 'var(--text-secondary)',
-                  border: '1px solid var(--border)'
-                }}>
-                {p.emoji} {p.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Stats del backend */}
-          <div className="flex items-center gap-10">
-            {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Cargando...</p>
-            ) : (
-              <>
-                <div>
-                  <p className="text-2xl font-bold text-white">{stats?.avgRating}★</p>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Calificación promedio</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-white">{stats?.satisfactionPercent}%</p>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Satisfacción garantizada</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-white">{stats?.totalPets}+</p>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mascotas cuidadas</p>
-                </div>
-              </>
+          <div className="mt-10 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
+            <Button to="/caregivers" size="lg" rightIcon={ArrowRight}>Buscar cuidadores</Button>
+            {!isAuthenticated && (
+              <Button to="/register?role=CAREGIVER" size="lg" variant="secondary">Quiero ser cuidador</Button>
+            )}
+            {isAuthenticated && isCaregiver && (
+              <Button to="/caregiver-profile" size="lg" variant="secondary">Mi perfil de cuidador</Button>
             )}
           </div>
-        </div>
-
-        {/* Lado derecho */}
-        <div className="flex-1 flex justify-center">
-          <div className="relative w-96 h-80 rounded-3xl flex items-center justify-center"
-            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <span className="text-8xl">🐶</span>
-            <div className="absolute top-4 right-4 px-3 py-2 rounded-xl text-center"
-              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-              <p className="text-xs text-yellow-400">★★★★★</p>
-              <p className="text-lg font-bold text-white">{stats?.avgRating || '4.9'}</p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>reseñas</p>
-            </div>
-            <div className="absolute bottom-4 left-4 px-4 py-3 rounded-xl"
-              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-              <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Próxima reserva</p>
-              <p className="text-sm font-bold text-white">Luna 🐶</p>
-              <p className="text-xs" style={{ color: '#8b5cf6' }}>Mañana, 9:00 AM — 3 noches</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Cuidadores destacados */}
-      <section className="max-w-7xl mx-auto px-6 pb-20">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl font-bold text-white">Cuidadores destacados cerca de ti</h2>
-          <Link to="/caregivers" style={{ color: '#8b5cf6' }} className="text-sm hover:underline">
-            Ver todos →
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-4 gap-4">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="rounded-2xl h-64 animate-pulse"
-                style={{ backgroundColor: 'var(--bg-card)' }}></div>
-            ))}
-          </div>
-        ) : caregivers.length === 0 ? (
-          <div className="text-center py-20">
-            <p className="text-4xl mb-4">🐾</p>
-            <p style={{ color: 'var(--text-secondary)' }}>
-              No hay cuidadores disponibles aún.{' '}
-              <Link to="/register" style={{ color: '#8b5cf6' }}>¡Sé el primero!</Link>
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-4 gap-4">
-            {caregivers.map((c, i) => (
-              <Link to={`/caregivers/${c.id}`} key={c.id}
-                className="rounded-2xl overflow-hidden transition hover:scale-105"
-                style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                <div className="h-48 flex items-center justify-center relative"
-                  style={{ backgroundColor: `hsl(${240 + i * 20}, 40%, 20%)` }}>
-                  {i === 0 && (
-                    <span className="absolute top-3 left-3 text-xs px-2 py-1 rounded-md font-bold"
-                      style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-                      TOP
-                    </span>
-                  )}
-                  <span className="text-6xl">
-                    {petEmojis[c.acceptedPetTypes?.[0]] || '🐾'}
-                  </span>
-                  <span className="absolute bottom-3 right-3 text-xs px-2 py-1 rounded-md font-medium"
-                    style={{ backgroundColor: 'rgba(0,0,0,0.6)', color: 'white' }}>
-                    $35k/noche
-                  </span>
-                </div>
-                <div className="p-4">
-                  <div className="flex items-center gap-1 mb-1">
-                    <span className="text-yellow-400 text-xs">★★★★★</span>
-                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {c.ratingAvg || '4.9'}
-                    </span>
-                  </div>
-                  <p className="text-sm font-medium text-white">{c.user?.fullName}</p>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{c.city}</p>
-                </div>
+          <div className="mt-10 flex flex-wrap justify-center gap-2">
+            {SPECIES.map(s => (
+              <Link key={s.value} to={`/caregivers?petType=${s.value}`}
+                className="rounded-full border border-line bg-card px-4 py-2 text-sm text-soft transition hover:border-brand-500/50 hover:text-fg">
+                {s.emoji} {s.plural}
               </Link>
             ))}
           </div>
-        )}
+        </div>
       </section>
+
+      {/* Stats reales */}
+      {statItems.length > 0 && (
+        <section className="mx-auto max-w-4xl px-4 pb-20 sm:px-6">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-4">
+            {statItems.map(s => (
+              <div key={s.label} className="bg-card p-6 text-center">
+                <p className="flex items-center justify-center gap-1.5 text-2xl font-bold text-fg sm:text-3xl">
+                  {s.value}
+                  {s.icon && <Star className="h-5 w-5 fill-amber-400 text-amber-400" />}
+                </p>
+                <p className="mt-1 text-xs text-muted sm:text-sm">{s.label}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Cómo funciona */}
+      <section id="como-funciona" className="scroll-mt-20 border-y border-line bg-surface/50 py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-sm font-semibold text-brand-400">Cómo funciona</p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight text-fg">Reservar es muy sencillo</h2>
+          </div>
+          <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map(({ icon: Icon, title, desc }, i) => (
+              <li key={title} className="relative rounded-2xl border border-line bg-card p-6">
+                <span className="absolute right-5 top-5 text-4xl font-extrabold text-white/[0.04]">{i + 1}</span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/15">
+                  <Icon className="h-5 w-5 text-brand-300" />
+                </span>
+                <h3 className="mt-5 font-semibold text-fg">{title}</h3>
+                <p className="mt-1.5 text-sm text-muted">{desc}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Beneficios */}
+      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-fg">¿Por qué AirbnPets?</h2>
+          <p className="mt-3 text-soft">Diseñado para que tú y tu mascota estén tranquilos.</p>
+        </div>
+        <div className="mt-12 grid gap-6 md:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, desc }) => (
+            <div key={title} className="rounded-2xl border border-line bg-card p-6 transition hover:border-line-strong">
+              <Icon className="h-6 w-6 text-brand-400" />
+              <h3 className="mt-4 font-semibold text-fg">{title}</h3>
+              <p className="mt-1.5 text-sm text-muted">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* CTA cuidadores */}
+      {!isAuthenticated && (
+        <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+          <div className="relative overflow-hidden rounded-3xl border border-brand-500/30 bg-gradient-to-br from-brand-700/40 via-card to-card p-8 sm:p-12">
+            <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl" />
+            <div className="relative max-w-xl">
+              <h2 className="text-2xl font-bold text-fg sm:text-3xl">¿Te encantan los animales?</h2>
+              <p className="mt-3 text-soft">Crea tu perfil de cuidador, define tu tarifa y empieza a recibir solicitudes de dueños en tu ciudad.</p>
+              <Button to="/register?role=CAREGIVER" size="lg" className="mt-8" rightIcon={ArrowRight}>Empezar como cuidador</Button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
+          <Logo />
+          <p className="text-xs text-muted">© {new Date().getFullYear()} AirbnPets · Hecho con 💜 en Colombia</p>
+        </div>
+      </footer>
     </div>
   )
 }
