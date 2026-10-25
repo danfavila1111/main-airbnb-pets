@@ -1,0 +1,34 @@
+# AirbnPets
+
+Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación por localidad). UI y commits en español.
+
+## Repo único (la raíz): `github.com/danfavila1111/main-airbnb-pets`
+- `airbnb-pets/` → backend: Express 5, Prisma 6, PostgreSQL, Socket.io, Zod 4. Puerto 3000.
+- `airbnb-pets-frontend/` → React 18, Vite 5, Tailwind 3. Puerto 5173; proxy de `/api` y `/socket.io`.
+- Los repos antiguos `airbnb-pets` y `airbnb-pets-frontend` en GitHub ya no se usan.
+- `airbnb-pets/INICIAR APP/terminal.txt` son notas del usuario: no commitear.
+
+## Comandos
+- Backend: `npm run dev`, `npx prisma migrate deploy`, `npx prisma generate` (detener el servidor antes: Windows bloquea el .dll), `npm run seed [-- --reset]`.
+- Frontend: `npm run dev`. Para verificar: `./node_modules/.bin/vite build` (no `npx vite`, que baja Vite 8).
+- Migraciones: SQL a mano en `prisma/migrations/<ts>_<nombre>/`.
+- Cuentas del seed: `cliente{1,2,3}@prueba.com` y `cuidador{1,2,3}@prueba.com`, todas con contraseña `Prueba123@`. Para dos sesiones a la vez: `localhost:5173` y `127.0.0.1:5173`.
+
+## Reglas que no se ven a simple vista
+- Errores: usar `handleError` (`utils/errors.js`). Zod 4 usa `error.issues`. La respuesta `{ error, fields }` alimenta los errores por campo del frontend.
+- Duplicadas en ambos repos (cambiar las dos): reglas de contraseña (`validations/auth.validation.js` ↔ `utils/validators.js`) y Bogotá/localidades (`config/location.js` ↔ `constants/index.js`).
+- `authenticate` y el socket verifican en la BD que el usuario siga existiendo y activo.
+- Fechas: se envían como `YYYY-MM-DD` (medianoche UTC); usar `earliestStartDate()` y formatear con `timeZone: 'UTC'`.
+- Ciclo de reserva, reseñas y chat: ver comentarios en `services/booking.service.js` y `services/message.service.js`, y en `src/socket.js` (eventos por sala `user:<id>`).
+- Frontend: reutilizar `components/ui` y los layouts; nada de `alert`/`confirm` (usar toasts y `ConfirmDialog`); cada página maneja los estados de carga, vacío y error.
+
+## Flujo de trabajo
+- Corregir bugs antes de pasar a funciones nuevas.
+- Por cada etapa: verificar (build y prueba real), luego commit + push, estilo `feat:`/`fix:` sin tildes. Si es necesario, usar un ámbito: `feat(frontend): ...`, `fix(backend): ...`.
+- Condicionar el commit al código de salida del build (no a un `grep` de su salida). En Git Bash un `cd` puede no aplicarse: usar rutas absolutas o `git -C`.
+- Sin force push: corregir con commits nuevos.
+- Limpiar los datos de prueba (`npm run seed -- --reset`).
+- Actualizar este archivo si una etapa cambia algo de lo que dice.
+
+## Pendiente
+Interfaz del chatbot (`POST /api/chatbot`, Groq), pagos de prueba (tabla `payments`), refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
