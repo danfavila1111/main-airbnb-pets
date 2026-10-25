@@ -22,8 +22,7 @@ const getStats = async (req, res) => {
       totalCaregivers,
       totalPets,
       totalBookings,
-      avgRating: ratings._avg.rating?.toFixed(1) || '4.9',
-      satisfactionPercent: 98
+      avgRating: ratings._avg.rating ? ratings._avg.rating.toFixed(1) : null
     })
   } catch (error) {
     res.status(500).json({ error: 'Error interno del servidor' })
