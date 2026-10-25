@@ -1,311 +1,447 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { getMyBookings, cancelBooking } from '../services/bookings.service'
-import api from '../services/api'
+import { useToast } from '../context/ToastContext'
+import AppLayout, { PageHeader } from '../components/layout/AppLayout'
+import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
+import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
+import { createReview } from '../services/caregivers.service'
+import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
+import { formatCOP, formatDate, getErrorMessage, nightsBetween, plural } from '../utils/format'
 
-const petEmojis = { DOG: '🐶', CAT: '🐱', RABBIT: '🐰', BIRD: '🦜', OTHER: '🐾' }
+const TABS = [
+  { key: 'all', label: 'Todas' },
+  { key: 'PENDING', label: 'Pendientes' },
+  { key: 'CONFIRMED', label: 'Confirmadas' },
+  { key: 'ACTIVE', label: 'En curso' },
+  { key: 'COMPLETED', label: 'Completadas' },
+  { key: 'CANCELLED', label: 'Canceladas' },
+]
 
-const statusConfig = {
-  PENDING: { label: 'Pendiente', color: '#eab308', bg: 'rgba(234,179,8,0.15)' },
-  CONFIRMED: { label: 'Confirmada', color: '#10b981', bg: 'rgba(16,185,129,0.15)' },
-  ACTIVE: { label: 'Activa', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)' },
-  COMPLETED: { label: 'Completada', color: '#64748b', bg: 'rgba(100,116,139,0.15)' },
-  CANCELLED: { label: 'Cancelada', color: '#ef4444', bg: 'rgba(239,68,68,0.15)' },
+const RATING_LABELS = ['', 'Muy mala', 'Mala', 'Regular', 'Buena', 'Excelente']
+
+const LIFECYCLE = [
+  { status: 'PENDING', label: 'Solicitada' },
+  { status: 'CONFIRMED', label: 'Confirmada' },
+  { status: 'ACTIVE', label: 'En curso' },
+  { status: 'COMPLETED', label: 'Completada' },
+]
+
+// Línea de progreso de la reserva (no aplica a canceladas)
+const Lifecycle = ({ status }) => {
+  const current = LIFECYCLE.findIndex(s => s.status === status)
+  if (current === -1) return null
+  return (
+    <ol className="mt-5 flex items-center gap-2" aria-label="Progreso de la reserva">
+      {LIFECYCLE.map((step, i) => {
+        const done = i <= current
+        return (
+          <li key={step.status} className="flex flex-1 items-center gap-2">
+            <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+              i < current || status === 'COMPLETED' ? 'bg-emerald-500 text-white'
+                : i === current ? 'bg-brand-600 text-white ring-4 ring-brand-500/20'
+                  : 'bg-surface text-muted border border-line'
+            }`}>
+              {i < current || status === 'COMPLETED' ? <Check className="h-3 w-3" /> : i + 1}
+            </span>
+            <span className={`hidden whitespace-nowrap text-xs sm:inline ${done ? 'text-soft' : 'text-muted'}`}>{step.label}</span>
+            {i < LIFECYCLE.length - 1 && <span className={`h-px flex-1 ${i < current ? 'bg-emerald-500/50' : 'bg-line'}`} />}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+const hasStarted = (b) => new Date(b.startDate).getTime() <= Date.now()
+
+const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, busy }) => {
+  const st = BOOKING_STATUS[b.status] || BOOKING_STATUS.PENDING
+  const nights = nightsBetween(b.startDate, b.endDate)
+  const other = isOwner ? b.caregiver : b.owner
+  const canCancel = ['PENDING', 'CONFIRMED'].includes(b.status)
+  const canConfirm = !isOwner && b.status === 'PENDING'
+  const canStart = !isOwner && b.status === 'CONFIRMED' && hasStarted(b)
+  const waitingStart = !isOwner && b.status === 'CONFIRMED' && !hasStarted(b)
+  const canComplete = !isOwner && b.status === 'ACTIVE'
+  const canReview = isOwner && b.status === 'COMPLETED' && !b.review
+  const showContact = ['CONFIRMED', 'ACTIVE'].includes(b.status) && other?.phone
+
+  return (
+    <Card className="transition hover:border-line-strong">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-surface text-3xl">
+          {SPECIES_MAP[b.pet?.species]?.emoji || '🐾'}
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-fg">{b.pet?.name}</h3>
+            <Badge tone={st.tone} dot>{st.label}</Badge>
+          </div>
+          <div className="mt-1.5 flex items-center gap-2 text-sm text-soft">
+            <Avatar name={other?.fullName} size="sm" className="!h-5 !w-5 !text-[9px]" />
+            <span className="text-muted">{isOwner ? 'Cuidador:' : 'Dueño:'}</span>
+            {isOwner && b.caregiver?.caregiverProfile?.id ? (
+              <Link to={`/caregivers/${b.caregiver.caregiverProfile.id}`} className="truncate font-medium hover:text-brand-300">{other?.fullName}</Link>
+            ) : (
+              <span className="truncate font-medium">{other?.fullName}</span>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span className="flex items-center gap-1.5">
+              <CalendarDays className="h-4 w-4" />
+              {formatDate(b.startDate)} → {formatDate(b.endDate)}
+            </span>
+            <span>{plural(nights, 'noche')}</span>
+            {isOwner && b.caregiver?.caregiverProfile?.city && (
+              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{b.caregiver.caregiverProfile.city}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="sm:text-right">
+          <p className="text-lg font-bold text-fg">{formatCOP(isOwner ? b.totalPrice : b.totalPrice - b.platformFee)}</p>
+          <p className="text-xs text-muted">{isOwner ? 'Total' : 'Recibes (neto)'}</p>
+        </div>
+      </div>
+
+      {showContact && (
+        <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/5 border border-emerald-500/20 px-3 py-2 text-sm text-emerald-300">
+          <Phone className="h-4 w-4" /> Contacto: <a href={`tel:${other.phone}`} className="font-semibold hover:underline">{other.phone}</a>
+        </div>
+      )}
+
+      {b.cancellationReason && (
+        <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
+          <span className="font-semibold">Motivo de cancelación:</span> {b.cancellationReason}
+        </p>
+      )}
+
+      {b.pet?.specialNeeds && !isOwner && ['PENDING', 'CONFIRMED'].includes(b.status) && (
+        <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-200">
+          <span className="font-semibold">Necesidades especiales:</span> {b.pet.specialNeeds}
+        </p>
+      )}
+
+      <Lifecycle status={b.status} />
+
+      {b.status === 'ACTIVE' && isOwner && (
+        <p className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-sm text-emerald-300">
+          <PawPrint className="h-4 w-4" /> {b.pet?.name} está con su cuidador. Entrega prevista el {formatDate(b.endDate)}.
+        </p>
+      )}
+
+      {(canConfirm || canStart || waitingStart || canComplete || canCancel || canReview || b.review) && (
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          {canConfirm && (
+            <Button variant="success" size="sm" leftIcon={Check} loading={busy} onClick={() => onConfirm(b)}>
+              Aceptar solicitud
+            </Button>
+          )}
+          {canStart && (
+            <Button variant="success" size="sm" leftIcon={Play} loading={busy} onClick={() => onStart(b)}>
+              Iniciar cuidado
+            </Button>
+          )}
+          {waitingStart && (
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <Clock className="h-3.5 w-3.5" /> Podrás iniciar el cuidado el {formatDate(b.startDate, { day: 'numeric', month: 'long' })}
+            </span>
+          )}
+          {canComplete && (
+            <Button size="sm" leftIcon={Flag} loading={busy} onClick={() => onComplete(b)}>
+              Finalizar cuidado
+            </Button>
+          )}
+          {canCancel && (
+            <Button variant="danger-ghost" size="sm" leftIcon={X} onClick={() => onCancel(b)} disabled={busy}>
+              {canConfirm ? 'Rechazar' : 'Cancelar reserva'}
+            </Button>
+          )}
+          {canReview && (
+            <Button variant="outline" size="sm" leftIcon={Star} onClick={() => onReview(b)}>
+              Calificar cuidador
+            </Button>
+          )}
+          {b.review && (
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              {isOwner ? `Calificaste con ${b.review.rating}/5` : `Te calificaron con ${b.review.rating}/5`}
+            </span>
+          )}
+        </div>
+      )}
+    </Card>
+  )
 }
 
 const MyBookings = () => {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
+  const { isOwner } = useAuth()
+  const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
-  const [activeFilter, setActiveFilter] = useState('Todas')
-  const [cancellingId, setCancellingId] = useState(null)
-  const [reviewingId, setReviewingId] = useState(null)
-  const [review, setReview] = useState({ rating: 5, comment: '' })
-  const [reviewLoading, setReviewLoading] = useState(false)
+  const [loadError, setLoadError] = useState('')
 
-  useEffect(() => {
-    fetchBookings()
-  }, [])
+  const [busyId, setBusyId] = useState(null)
+  const [completeTarget, setCompleteTarget] = useState(null)
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelling, setCancelling] = useState(false)
+
+  const [reviewTarget, setReviewTarget] = useState(null)
+  const [review, setReview] = useState({ rating: 0, comment: '' })
+  const [reviewError, setReviewError] = useState('')
+  const [reviewing, setReviewing] = useState(false)
+  const [hoverRating, setHoverRating] = useState(0)
+
+  const activeTab = TABS.some(t => t.key === searchParams.get('status')) ? searchParams.get('status') : 'all'
+  const setTab = (key) => setSearchParams(key === 'all' ? {} : { status: key }, { replace: true })
 
   const fetchBookings = async () => {
+    setLoading(true)
+    setLoadError('')
     try {
-      const data = await getMyBookings()
-      setBookings(data)
-    } catch (error) {
-      console.error(error)
+      setBookings(await getMyBookings())
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'No pudimos cargar tus reservas'))
     } finally {
       setLoading(false)
     }
   }
 
-  const handleCancel = async (id) => {
-    if (!confirm('¿Estás seguro de que quieres cancelar esta reserva?')) return
-    setCancellingId(id)
+  useEffect(() => { fetchBookings() }, [])
+
+  const counts = useMemo(() => Object.fromEntries(
+    TABS.map(t => [t.key, t.key === 'all' ? bookings.length : bookings.filter(b => b.status === t.key).length])
+  ), [bookings])
+
+  const filtered = activeTab === 'all' ? bookings : bookings.filter(b => b.status === activeTab)
+
+  const replaceBooking = (updated) => setBookings(bs => bs.map(b => b.id === updated.id ? { ...b, ...updated } : b))
+
+  // Ejecuta una transición de estado del cuidador y actualiza la tarjeta
+  const runAction = async (b, action, successMsg, errorMsg) => {
+    setBusyId(b.id)
     try {
-      await cancelBooking(id, 'Cancelado por el usuario')
-      fetchBookings()
+      replaceBooking(await action(b.id))
+      toast.success(successMsg)
+      return true
     } catch (err) {
-      console.error(err)
+      toast.error(getErrorMessage(err, errorMsg))
+      return false
     } finally {
-      setCancellingId(null)
+      setBusyId(null)
     }
   }
 
-  const handleReview = async (bookingId) => {
-    setReviewLoading(true)
+  const handleConfirm = (b) => runAction(b, confirmBooking, `Aceptaste el cuidado de ${b.pet?.name}`, 'No se pudo confirmar la reserva')
+  const handleStart = (b) => runAction(b, startBooking, `¡Comenzó el cuidado de ${b.pet?.name}!`, 'No se pudo iniciar el cuidado')
+  const handleComplete = async () => {
+    const ok = await runAction(completeTarget, completeBooking, `Cuidado de ${completeTarget.pet?.name} finalizado. ¡Buen trabajo!`, 'No se pudo finalizar el cuidado')
+    if (ok) setCompleteTarget(null)
+  }
+
+  const openCancel = (b) => {
+    setCancelTarget(b)
+    setCancelReason('')
+  }
+
+  const handleCancel = async () => {
+    setCancelling(true)
     try {
-      await api.post('/reviews', {
-        bookingId,
-        rating: review.rating,
-        comment: review.comment
-      })
-      setReviewingId(null)
-      setReview({ rating: 5, comment: '' })
-      fetchBookings()
+      replaceBooking(await cancelBooking(cancelTarget.id, cancelReason.trim()))
+      toast.success(cancelTarget.status === 'PENDING' && !isOwner ? 'Solicitud rechazada' : 'Reserva cancelada')
+      setCancelTarget(null)
     } catch (err) {
-      console.error(err)
+      toast.error(getErrorMessage(err, 'No se pudo cancelar la reserva'))
     } finally {
-      setReviewLoading(false)
+      setCancelling(false)
     }
   }
 
-  const filters = ['Todas', 'Pendientes', 'Confirmadas', 'Completadas', 'Canceladas']
-
-  const filteredBookings = bookings.filter(b => {
-    if (activeFilter === 'Todas') return true
-    if (activeFilter === 'Pendientes') return b.status === 'PENDING'
-    if (activeFilter === 'Confirmadas') return b.status === 'CONFIRMED'
-    if (activeFilter === 'Completadas') return b.status === 'COMPLETED'
-    if (activeFilter === 'Canceladas') return b.status === 'CANCELLED'
-    return true
-  })
-
-  const nights = (start, end) => {
-    return Math.ceil((new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24))
+  const openReview = (b) => {
+    setReviewTarget(b)
+    setReview({ rating: 0, comment: '' })
+    setReviewError('')
   }
+
+  const handleReview = async (e) => {
+    e.preventDefault()
+    const comment = review.comment.trim()
+    if (!review.rating) { setReviewError('Selecciona una calificación de 1 a 5 estrellas'); return }
+    if (comment && comment.length < 10) { setReviewError('El comentario debe tener al menos 10 caracteres'); return }
+    setReviewing(true)
+    setReviewError('')
+    try {
+      const created = await createReview({ bookingId: reviewTarget.id, rating: review.rating, comment: comment || undefined })
+      replaceBooking({ id: reviewTarget.id, review: { id: created.id, rating: created.rating } })
+      toast.success('¡Gracias por tu reseña!')
+      setReviewTarget(null)
+    } catch (err) {
+      setReviewError(getErrorMessage(err, 'No se pudo enviar la reseña'))
+    } finally {
+      setReviewing(false)
+    }
+  }
+
+  const isRejecting = cancelTarget && !isOwner && cancelTarget.status === 'PENDING'
+  const shownRating = hoverRating || review.rating
 
   return (
-    <div className="min-h-screen flex" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <AppLayout>
+      <PageHeader
+        title={isOwner ? 'Mis reservas' : 'Solicitudes de cuidado'}
+        description={isOwner ? 'Consulta el estado y el historial de tus reservas.' : 'Acepta, rechaza y gestiona las reservas de tus clientes.'}
+        action={isOwner && <Button to="/caregivers" leftIcon={Search}>Nueva reserva</Button>}
+      />
 
-      {/* Sidebar */}
-      <div className="w-56 flex flex-col h-screen fixed left-0 top-0"
-        style={{ backgroundColor: 'var(--bg-secondary)', borderRight: '1px solid var(--border)' }}>
-        <div className="p-4 flex items-center gap-2" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-            style={{ backgroundColor: 'var(--accent-purple)' }}>
-            <span className="text-white text-xs">🐾</span>
-          </div>
-          <span className="font-bold text-white">AirbnPets</span>
-        </div>
-        <div className="p-4 flex items-center gap-3" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold"
-            style={{ backgroundColor: 'var(--accent-purple)' }}>
-            {user?.fullName?.charAt(0)}
-          </div>
-          <div>
-            <p className="text-sm font-medium text-white">{user?.fullName}</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {user?.role === 'OWNER' ? 'Dueño de mascota' : 'Cuidador'}
-            </p>
-          </div>
-        </div>
-        <div className="flex-1 p-3">
-          <p className="text-xs font-medium mb-2 px-2" style={{ color: 'var(--text-muted)' }}>PRINCIPAL</p>
-          {[
-            { label: 'Inicio', icon: '🏠', path: '/dashboard' },
-            { label: 'Mis reservas', icon: '📅', path: '/my-bookings', active: true },
-            { label: 'Mis mascotas', icon: '🐾', path: '/my-pets' },
-          ].map((l, i) => (
-            <Link key={i} to={l.path}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg mb-1 text-sm transition"
-              style={{
-                backgroundColor: l.active ? 'var(--accent-purple)' : 'transparent',
-                color: l.active ? 'white' : 'var(--text-secondary)'
-              }}>
-              <span>{l.icon}</span>
-              <span>{l.label}</span>
-            </Link>
-          ))}
-        </div>
-        <div className="p-3" style={{ borderTop: '1px solid var(--border)' }}>
-          <button onClick={logout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition hover:bg-red-500 hover:text-white"
-            style={{ color: 'var(--text-secondary)' }}>
-            <span>🚪</span>
-            <span>Cerrar sesión</span>
-          </button>
+      {/* Pestañas */}
+      <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div role="tablist" className="inline-flex gap-1 rounded-xl border border-line bg-card p-1">
+          {TABS.map(t => {
+            const active = activeTab === t.key
+            return (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.key)}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                  active ? 'bg-brand-600 text-white shadow-glow' : 'text-soft hover:bg-white/5 hover:text-fg'
+                }`}
+              >
+                {t.label}
+                <span className={`rounded-md px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-surface text-muted'}`}>{counts[t.key]}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      {/* Contenido */}
-      <div className="flex-1 ml-56 p-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-bold text-white">Mis reservas 📅</h1>
-          <Link to="/caregivers"
-            className="px-4 py-2 rounded-xl text-sm font-medium transition hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-            + Nueva reserva
-          </Link>
-        </div>
-
-        {/* Filtros */}
-        <div className="flex gap-2 mb-6 flex-wrap">
-          {filters.map((f, i) => (
-            <button key={i} onClick={() => setActiveFilter(f)}
-              className="px-4 py-1.5 rounded-lg text-sm transition"
-              style={{
-                backgroundColor: activeFilter === f ? 'var(--accent-purple)' : 'var(--bg-card)',
-                color: activeFilter === f ? 'white' : 'var(--text-secondary)',
-                border: '1px solid var(--border)'
-              }}>
-              {f}
-            </button>
+      {loadError ? (
+        <Alert title="Algo salió mal">
+          <p>{loadError}</p>
+          <Button variant="secondary" size="sm" className="mt-3" leftIcon={RefreshCw} onClick={fetchBookings}>Reintentar</Button>
+        </Alert>
+      ) : loading ? (
+        <div className="space-y-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-36" />)}</div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon="📅"
+          title={activeTab === 'all' ? 'Aún no hay reservas' : `No hay reservas ${TABS.find(t => t.key === activeTab).label.toLowerCase()}`}
+          description={activeTab !== 'all'
+            ? 'Prueba con otra pestaña.'
+            : isOwner ? 'Busca un cuidador y haz tu primera reserva.' : 'Cuando un dueño te solicite, aparecerá aquí.'}
+          action={activeTab !== 'all'
+            ? <Button variant="secondary" onClick={() => setTab('all')}>Ver todas</Button>
+            : isOwner ? <Button to="/caregivers" leftIcon={Search}>Buscar cuidadores</Button>
+              : <Button to="/caregiver-profile" variant="secondary">Revisar mi perfil</Button>}
+        />
+      ) : (
+        <div className="space-y-4">
+          {filtered.map(b => (
+            <BookingCard
+              key={b.id}
+              booking={b}
+              isOwner={isOwner}
+              busy={busyId === b.id}
+              onConfirm={handleConfirm}
+              onStart={handleStart}
+              onComplete={setCompleteTarget}
+              onCancel={openCancel}
+              onReview={openReview}
+            />
           ))}
         </div>
+      )}
 
-        {/* Lista */}
-        {loading ? (
-          <div className="space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="h-32 rounded-2xl animate-pulse"
-                style={{ backgroundColor: 'var(--bg-card)' }}></div>
-            ))}
+      {/* Finalizar cuidado */}
+      <ConfirmDialog
+        open={!!completeTarget}
+        onClose={() => setCompleteTarget(null)}
+        onConfirm={handleComplete}
+        loading={busyId === completeTarget?.id}
+        tone="primary"
+        title="¿Finalizar el cuidado?"
+        description={`Confirma que ${completeTarget?.pet?.name} ya fue entregado a ${completeTarget?.owner?.fullName}. El dueño podrá dejarte una reseña.`}
+        confirmLabel="Sí, finalizar"
+      />
+
+      {/* Cancelar / rechazar */}
+      <ConfirmDialog
+        open={!!cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleCancel}
+        loading={cancelling}
+        title={isRejecting ? '¿Rechazar esta solicitud?' : '¿Cancelar esta reserva?'}
+        description={isRejecting
+          ? `Le avisaremos al dueño de ${cancelTarget?.pet?.name} que no puedes atenderlo en esas fechas.`
+          : 'Esta acción no se puede deshacer.'}
+        confirmLabel={isRejecting ? 'Rechazar solicitud' : 'Cancelar reserva'}
+      >
+        <Textarea
+          className="mt-4"
+          label="Motivo (opcional)"
+          value={cancelReason}
+          onChange={e => setCancelReason(e.target.value)}
+          placeholder={isRejecting ? 'Ej. No tengo disponibilidad esas fechas' : 'Cuéntanos por qué cancelas'}
+          rows={3}
+          maxLength={300}
+        />
+      </ConfirmDialog>
+
+      {/* Reseña */}
+      <Modal
+        open={!!reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        closeDisabled={reviewing}
+        title="Califica a tu cuidador"
+        description={`¿Cómo cuidó ${reviewTarget?.caregiver?.fullName} a ${reviewTarget?.pet?.name}?`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" fullWidth onClick={() => setReviewTarget(null)} disabled={reviewing}>Cancelar</Button>
+            <Button type="submit" form="review-form" fullWidth loading={reviewing}>Enviar reseña</Button>
+          </>
+        }
+      >
+        <form id="review-form" onSubmit={handleReview} noValidate className="space-y-5">
+          {reviewError && <Alert>{reviewError}</Alert>}
+          <div className="text-center">
+            <div className="flex justify-center gap-1" onMouseLeave={() => setHoverRating(0)}>
+              {[1, 2, 3, 4, 5].map(n => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => { setReview(r => ({ ...r, rating: n })); setReviewError('') }}
+                  onMouseEnter={() => setHoverRating(n)}
+                  className="rounded-lg p-1 transition hover:scale-110"
+                  aria-label={`${n} estrella${n > 1 ? 's' : ''}`}
+                >
+                  <Star className={`h-9 w-9 transition-colors ${n <= shownRating ? 'fill-amber-400 text-amber-400' : 'text-line-strong'}`} />
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 h-5 text-sm font-medium text-amber-300">{RATING_LABELS[shownRating]}</p>
           </div>
-        ) : filteredBookings.length === 0 ? (
-          <div className="text-center py-20 rounded-2xl"
-            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <p className="text-5xl mb-4">📅</p>
-            <p className="text-white font-medium mb-2">No tienes reservas</p>
-            <p className="text-sm mb-6" style={{ color: 'var(--text-secondary)' }}>
-              Encuentra un cuidador para tu mascota
-            </p>
-            <Link to="/caregivers"
-              className="px-6 py-2.5 rounded-xl text-sm font-medium"
-              style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-              Buscar cuidadores
-            </Link>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {filteredBookings.map(booking => {
-              const status = statusConfig[booking.status]
-              const n = nights(booking.startDate, booking.endDate)
-              return (
-                <div key={booking.id}>
-                  <div className="p-5 rounded-2xl"
-                    style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                    <div className="flex items-center gap-4">
-
-                      {/* Emoji mascota */}
-                      <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0"
-                        style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                        {petEmojis[booking.pet?.species] || '🐾'}
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <p className="text-sm font-medium text-white">
-                            {user?.role === 'OWNER'
-                              ? booking.caregiver?.fullName
-                              : booking.owner?.fullName}
-                            {' · '}{booking.pet?.name}
-                          </p>
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-                            style={{ backgroundColor: status.bg, color: status.color }}>
-                            {status.label}
-                          </span>
-                        </div>
-                        <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
-                          📅 {new Date(booking.startDate).toLocaleDateString('es-CO')} —{' '}
-                          {new Date(booking.endDate).toLocaleDateString('es-CO')}
-                          {' '}· {n} noche{n !== 1 ? 's' : ''}
-                        </p>
-                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                          💰 ${booking.totalPrice?.toLocaleString('es-CO')} total
-                        </p>
-                      </div>
-
-                      {/* Acciones */}
-                      <div className="flex gap-2 flex-shrink-0">
-                        {booking.status === 'COMPLETED' && user?.role === 'OWNER' && (
-                          <button
-                            onClick={() => setReviewingId(reviewingId === booking.id ? null : booking.id)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium transition"
-                            style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#eab308' }}>
-                            ⭐ Dejar reseña
-                          </button>
-                        )}
-                        {['PENDING', 'CONFIRMED'].includes(booking.status) && (
-                          <button
-                            onClick={() => handleCancel(booking.id)}
-                            disabled={cancellingId === booking.id}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:opacity-50"
-                            style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}>
-                            {cancellingId === booking.id ? 'Cancelando...' : 'Cancelar'}
-                          </button>
-                        )}
-                        <Link to={`/caregivers/${booking.caregiverId}`}
-                          className="px-3 py-1.5 rounded-lg text-xs font-medium transition"
-                          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
-                          Ver cuidador
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Formulario de reseña */}
-                  {reviewingId === booking.id && (
-                    <div className="mt-2 p-5 rounded-2xl"
-                      style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-                      <h3 className="text-sm font-medium text-white mb-4">Dejar reseña para {booking.caregiver?.fullName}</h3>
-
-                      {/* Estrellas */}
-                      <div className="flex gap-2 mb-4">
-                        {[1, 2, 3, 4, 5].map(star => (
-                          <button key={star}
-                            onClick={() => setReview({ ...review, rating: star })}
-                            className="text-2xl transition hover:scale-110">
-                            <span style={{ color: star <= review.rating ? '#eab308' : 'var(--text-muted)' }}>★</span>
-                          </button>
-                        ))}
-                        <span className="text-sm ml-2 self-center" style={{ color: 'var(--text-muted)' }}>
-                          {review.rating}/5
-                        </span>
-                      </div>
-
-                      <textarea
-                        value={review.comment}
-                        onChange={e => setReview({ ...review, comment: e.target.value })}
-                        placeholder="Cuéntanos cómo fue la experiencia..."
-                        rows={3}
-                        className="w-full px-4 py-3 rounded-xl text-sm outline-none resize-none mb-4"
-                        style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'white' }}
-                      />
-
-                      <div className="flex gap-3">
-                        <button onClick={() => handleReview(booking.id)} disabled={reviewLoading}
-                          className="px-4 py-2 rounded-xl text-sm font-medium transition hover:opacity-90 disabled:opacity-50"
-                          style={{ backgroundColor: 'var(--accent-purple)', color: 'white' }}>
-                          {reviewLoading ? 'Enviando...' : 'Enviar reseña'}
-                        </button>
-                        <button onClick={() => setReviewingId(null)}
-                          className="px-4 py-2 rounded-xl text-sm transition"
-                          style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+          <Textarea
+            label="Comentario (opcional)"
+            value={review.comment}
+            onChange={e => setReview(r => ({ ...r, comment: e.target.value }))}
+            placeholder="Cuéntales a otros dueños cómo fue la experiencia..."
+            rows={4}
+            maxLength={500}
+            hint="Si escribes un comentario, debe tener al menos 10 caracteres."
+          />
+          <p className="flex items-center gap-2 text-xs text-muted">
+            <MessageSquareQuote className="h-4 w-4" /> Tu reseña será pública en el perfil del cuidador.
+          </p>
+        </form>
+      </Modal>
+    </AppLayout>
   )
 }
 
