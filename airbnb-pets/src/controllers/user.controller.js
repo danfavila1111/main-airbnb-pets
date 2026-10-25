@@ -1,4 +1,8 @@
 const prisma = require('../config/db')
+const { hashPassword, comparePassword } = require('../utils/hash')
+const { updateMeSchema } = require('../validations/auth.validation')
+const { findUserByEmail, publicUser } = require('../services/auth.service')
+const { handleError } = require('../utils/errors')
 
 const getMe = async (req, res) => {
   try {
@@ -16,39 +20,63 @@ const getMe = async (req, res) => {
       }
     })
 
-    if (!user) {
-      return res.status(404).json({ error: 'Usuario no encontrado' })
-    }
-
+    if (!user) return res.status(404).json({ error: 'Usuario no encontrado' })
     res.json(user)
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
 const updateMe = async (req, res) => {
   try {
-    const { fullName, phone } = req.body
+    const { fullName, phone, email, currentPassword, newPassword } = updateMeSchema.parse(req.body)
+
+    const current = await prisma.user.findUnique({ where: { id: req.user.id } })
+    if (!current) return res.status(404).json({ error: 'Usuario no encontrado' })
+
+    const changesEmail = email !== undefined && email !== current.email.toLowerCase()
+
+    // Cambiar correo o contraseña exige la contraseña actual
+    if (changesEmail || newPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Debes ingresar tu contraseña actual para hacer este cambio' })
+      }
+
+      const valid = await comparePassword(currentPassword, current.passwordHash)
+      if (!valid) return res.status(400).json({ error: 'La contraseña actual es incorrecta' })
+    }
+
+    if (changesEmail) {
+      const taken = await findUserByEmail(email)
+      if (taken && taken.id !== current.id) {
+        return res.status(400).json({ error: 'Ese correo ya está en uso' })
+      }
+    }
+
+    if (newPassword && await comparePassword(newPassword, current.passwordHash)) {
+      return res.status(400).json({ error: 'La nueva contraseña debe ser diferente a la actual' })
+    }
+
+    const updateData = {}
+    if (fullName) updateData.fullName = fullName
+    if (phone !== undefined) updateData.phone = phone || null
+    if (changesEmail) updateData.email = email
+    if (newPassword) updateData.passwordHash = await hashPassword(newPassword)
 
     const user = await prisma.user.update({
       where: { id: req.user.id },
-      data: { fullName, phone },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        phone: true,
-        role: true
-      }
+      data: updateData
     })
 
-    res.json(user)
+    // Al cambiar la contraseña se invalidan las demás sesiones
+    if (newPassword) {
+      await prisma.refreshToken.deleteMany({ where: { userId: user.id } })
+    }
+
+    res.json(publicUser(user))
   } catch (error) {
-    res.status(500).json({ error: 'Error interno del servidor' })
+    handleError(res, error)
   }
 }
 
-module.exports = {
-  getMe,
-  updateMe
-}
+module.exports = { getMe, updateMe }

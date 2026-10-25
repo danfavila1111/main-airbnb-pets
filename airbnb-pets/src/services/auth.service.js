@@ -2,20 +2,48 @@ const prisma = require('../config/db')
 const { hashPassword, comparePassword } = require('../utils/hash')
 const { generateAccessToken, generateRefreshToken } = require('../utils/jwt')
 
-const register = async ({ fullName, email, password, phone, role }) => {
-  // Verificar si el email ya existe
-  const existingUser = await prisma.user.findUnique({
-    where: { email }
+// Los correos se guardan en minúscula, pero cuentas antiguas pueden tener mayúsculas
+const findUserByEmail = (email) => prisma.user.findFirst({
+  where: { email: { equals: email, mode: 'insensitive' } }
+})
+
+const publicUser = (user) => ({
+  id: user.id,
+  fullName: user.fullName,
+  email: user.email,
+  phone: user.phone,
+  role: user.role
+})
+
+// Genera tokens y guarda el refresh token en BD
+const issueSession = async (user) => {
+  const payload = { id: user.id, role: user.role }
+  const accessToken = generateAccessToken(payload)
+  const refreshToken = generateRefreshToken(payload)
+
+  const expiresAt = new Date()
+  expiresAt.setDate(expiresAt.getDate() + 7)
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      token: refreshToken,
+      expiresAt
+    }
   })
 
+  return { user: publicUser(user), accessToken, refreshToken }
+}
+
+const register = async ({ fullName, email, password, phone, role }) => {
+  const existingUser = await findUserByEmail(email)
+
   if (existingUser) {
-    throw new Error('Ya existe una cuenta con ese email')
+    throw new Error('Ya existe una cuenta con ese correo')
   }
 
-  // Encriptar la contraseña
   const passwordHash = await hashPassword(password)
 
-  // Crear el usuario
   const user = await prisma.user.create({
     data: {
       fullName,
@@ -26,82 +54,28 @@ const register = async ({ fullName, email, password, phone, role }) => {
     }
   })
 
-  // Generar tokens
-  const payload = { id: user.id, role: user.role }
-  const accessToken = generateAccessToken(payload)
-  const refreshToken = generateRefreshToken(payload)
-
-  // Guardar refresh token en BD
-  const expiresAt = new Date()
-  expiresAt.setDate(expiresAt.getDate() + 7)
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      token: refreshToken,
-      expiresAt
-    }
-  })
-
-  return {
-    user: {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      role: user.role
-    },
-    accessToken,
-    refreshToken
-  }
+  return issueSession(user)
 }
 
 const login = async ({ email, password }) => {
-  // Buscar el usuario
-  const user = await prisma.user.findUnique({
-    where: { email }
-  })
+  const user = await findUserByEmail(email)
 
   if (!user || !user.isActive) {
-    throw new Error('Credenciales incorrectas')
+    throw new Error('Correo o contraseña incorrectos')
   }
 
-  // Verificar contraseña
   const isValid = await comparePassword(password, user.passwordHash)
 
   if (!isValid) {
-    throw new Error('Credenciales incorrectas')
+    throw new Error('Correo o contraseña incorrectos')
   }
 
-  // Generar tokens
-  const payload = { id: user.id, role: user.role }
-  const accessToken = generateAccessToken(payload)
-  const refreshToken = generateRefreshToken(payload)
-
-  // Guardar refresh token en BD
-  const expiresAt = new Date()
-  expiresAt.setDate(expiresAt.getDate() + 7)
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      token: refreshToken,
-      expiresAt
-    }
-  })
-
-  return {
-    user: {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      role: user.role
-    },
-    accessToken,
-    refreshToken
-  }
+  return issueSession(user)
 }
 
 module.exports = {
   register,
-  login
+  login,
+  findUserByEmail,
+  publicUser
 }
