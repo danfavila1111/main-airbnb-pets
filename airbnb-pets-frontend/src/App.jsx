@@ -1,59 +1,51 @@
-import { Routes, Route } from 'react-router-dom'
-import ProtectedRoute from './components/ProtectedRoute'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider } from './context/AuthContext'
+import { ToastProvider } from './context/ToastContext'
+import ProtectedRoute, { PublicRoute } from './components/ProtectedRoute'
+import ScrollToTop from './components/ScrollToTop'
 
-// Pages
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
+import MyPets from './pages/MyPets'
 import Caregivers from './pages/Caregivers'
 import CaregiverDetail from './pages/CaregiverDetail'
-import MyPets from './pages/MyPets'
 import MyBookings from './pages/MyBookings'
 import CaregiverProfile from './pages/CaregiverProfile'
-import PublicRoute from './components/PublicRoute'
+import Settings from './pages/Settings'
 
 function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/login" element={
-      <PublicRoute>
-        <Login />
-      </PublicRoute>
-        } />
-    <Route path="/register" element={
-      <PublicRoute>
-        <Register />
-      </PublicRoute>
-} />
-      <Route path="/caregivers" element={<Caregivers />} />
-      <Route path="/caregivers/:id" element={<CaregiverDetail />} />
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <ScrollToTop />
+          <Routes>
+            {/* Públicas */}
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+            <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+            <Route path="/caregivers" element={<Caregivers />} />
+            <Route path="/caregivers/:id" element={<CaregiverDetail />} />
 
-      <Route path="/dashboard" element={
-        <ProtectedRoute>
-          <Dashboard />
-        </ProtectedRoute>
-      } />
+            {/* Protegidas — cualquier rol autenticado */}
+            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/my-bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
 
-      <Route path="/my-pets" element={
-        <ProtectedRoute roles={['OWNER']}>
-          <MyPets />
-        </ProtectedRoute>
-      } />
+            {/* Solo OWNER */}
+            <Route path="/my-pets" element={<ProtectedRoute roles={['OWNER']}><MyPets /></ProtectedRoute>} />
 
-      <Route path="/my-bookings" element={
-        <ProtectedRoute>
-          <MyBookings />
-        </ProtectedRoute>
-      } />
+            {/* Solo CAREGIVER */}
+            <Route path="/caregiver-profile" element={<ProtectedRoute roles={['CAREGIVER']}><CaregiverProfile /></ProtectedRoute>} />
 
-      <Route path="/caregiver-profile" element={
-        <ProtectedRoute roles={['CAREGIVER']}>
-          <CaregiverProfile />
-        </ProtectedRoute>
-      } />
-    </Routes>
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
   )
 }
 
