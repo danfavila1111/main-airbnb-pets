@@ -20,7 +20,7 @@ const CaregiverCard = ({ c }) => (
     className="group flex flex-col rounded-2xl border border-line bg-card p-5 transition hover:-translate-y-0.5 hover:border-brand-500/40 hover:shadow-card"
   >
     <div className="flex items-start gap-3">
-      <Avatar name={c.user?.fullName} size="lg" />
+      <Avatar name={c.user?.fullName} src={c.user?.avatarUrl} size="lg" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold text-fg group-hover:text-brand-300 transition">{c.user?.fullName}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">

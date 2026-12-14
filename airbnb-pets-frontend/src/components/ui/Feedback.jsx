@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, Star } from 'lucide-react'
 import { initials } from '../../utils/format'
 
@@ -73,15 +74,17 @@ const AVATAR_SIZES = {
   xl: 'h-24 w-24 text-3xl',
 }
 
-export const Avatar = ({ name, src, size = 'md', className = '' }) => (
-  src ? (
-    <img src={src} alt={name || 'Avatar'} className={`${AVATAR_SIZES[size]} rounded-full object-cover flex-shrink-0 ${className}`} />
+// Si la imagen no carga (borrada, sin conexión…) se muestran las iniciales
+export const Avatar = ({ name, src, size = 'md', className = '' }) => {
+  const [failedSrc, setFailedSrc] = useState(null)
+  return src && failedSrc !== src ? (
+    <img src={src} alt={name || 'Avatar'} onError={() => setFailedSrc(src)} className={`${AVATAR_SIZES[size]} rounded-full object-cover flex-shrink-0 ${className}`} />
   ) : (
     <div className={`${AVATAR_SIZES[size]} flex flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white ${className}`}>
       {initials(name)}
     </div>
   )
-)
+}
 
 export const Stars = ({ value = 0, size = 'h-4 w-4', className = '' }) => (
   <div className={`flex items-center gap-0.5 ${className}`} aria-label={`${value.toFixed?.(1) ?? value} de 5 estrellas`}>

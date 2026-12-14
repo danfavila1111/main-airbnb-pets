@@ -63,7 +63,7 @@ const getCaregiverReviews = async (caregiverId) => {
     where: { reviewedId: caregiverId },
     include: {
       reviewer: {
-        select: { fullName: true }
+        select: { fullName: true, avatarUrl: true }
       }
     },
     orderBy: { createdAt: 'desc' }

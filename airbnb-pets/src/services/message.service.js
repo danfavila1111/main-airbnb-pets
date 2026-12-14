@@ -5,7 +5,7 @@ const CHAT_OPEN_STATUSES = ['PENDING', 'CONFIRMED', 'ACTIVE']
 const MAX_MESSAGE_LENGTH = 1000
 
 const messageInclude = {
-  sender: { select: { id: true, fullName: true } }
+  sender: { select: { id: true, fullName: true, avatarUrl: true } }
 }
 
 const isParticipant = (booking, userId) =>
@@ -27,8 +27,8 @@ const listConversations = async (userId) => {
     where: { OR: [{ ownerId: userId }, { caregiverId: userId }] },
     include: {
       pet: { select: { name: true, species: true } },
-      owner: { select: { id: true, fullName: true } },
-      caregiver: { select: { id: true, fullName: true } },
+      owner: { select: { id: true, fullName: true, avatarUrl: true } },
+      caregiver: { select: { id: true, fullName: true, avatarUrl: true } },
       messages: { orderBy: { sentAt: 'desc' }, take: 1, include: messageInclude }
     }
   })

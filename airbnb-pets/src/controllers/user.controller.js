@@ -12,7 +12,7 @@ const getMe = async (req, res) => {
       where: { id: req.user.id },
       select: {
         id: true,
-        fullName: true,
+        fullName: true, avatarUrl: true,
         email: true,
         phone: true,
         role: true,

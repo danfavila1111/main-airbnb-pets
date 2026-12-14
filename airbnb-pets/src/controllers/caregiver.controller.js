@@ -94,7 +94,7 @@ const getCaregivers = async (req, res) => {
       include: {
         user: {
           select: {
-            fullName: true
+            fullName: true, avatarUrl: true
           }
         }
       },
@@ -119,7 +119,7 @@ const getCaregiverById = async (req, res) => {
       include: {
         user: {
           select: {
-            fullName: true,
+            fullName: true, avatarUrl: true,
             createdAt: true
           }
         }

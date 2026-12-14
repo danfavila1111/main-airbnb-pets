@@ -12,6 +12,7 @@ const publicUser = (user) => ({
   fullName: user.fullName,
   email: user.email,
   phone: user.phone,
+  avatarUrl: user.avatarUrl,
   role: user.role
 })
 

@@ -53,7 +53,7 @@ const getStats = async () => {
 
 const listCaregivers = (status) => prisma.caregiverProfile.findMany({
   where: caregiverWhere[status],
-  include: { user: { select: { id: true, fullName: true, email: true, phone: true, isActive: true, createdAt: true } } },
+  include: { user: { select: { id: true, fullName: true, avatarUrl: true, email: true, phone: true, isActive: true, createdAt: true } } },
   // Pendientes: los más antiguos primero (llevan más tiempo esperando)
   orderBy: { createdAt: status === 'pending' ? 'asc' : 'desc' }
 })
@@ -97,7 +97,7 @@ const listUsers = ({ search, role }) => {
       })
     },
     select: {
-      id: true, fullName: true, email: true, phone: true, role: true, isActive: true, createdAt: true,
+      id: true, fullName: true, avatarUrl: true, email: true, phone: true, role: true, isActive: true, createdAt: true,
       caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true } },
       _count: { select: { pets: { where: { isActive: true } }, bookingsAsOwner: true, bookingsAsCaregiver: true } }
     },

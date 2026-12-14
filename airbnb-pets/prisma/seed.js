@@ -139,6 +139,12 @@ const main = async () => {
 
   if (reset) {
     console.log(`Reservas de prueba eliminadas: ${await deleteBookings(seedBookings)}`)
+    // Fotos de perfil subidas durante las pruebas
+    const seedEmails = [...OWNERS, ...CAREGIVERS, ADMIN].map(u => u.email)
+    const seedUsers = { email: { in: seedEmails } }
+    const ids = (await prisma.user.findMany({ where: seedUsers, select: { id: true } })).map(u => u.id)
+    await prisma.userAvatar.deleteMany({ where: { userId: { in: ids } } })
+    await prisma.user.updateMany({ where: seedUsers, data: { avatarUrl: null } })
   }
 
   if (await prisma.booking.count({ where: seedBookings }) === 0) {

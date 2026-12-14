@@ -13,10 +13,10 @@ const speciesLabel = { DOG: 'perros', CAT: 'gatos', BIRD: 'aves', RABBIT: 'conej
 const bookingInclude = {
   pet: true,
   owner: {
-    select: { fullName: true, phone: true }
+    select: { fullName: true, avatarUrl: true, phone: true }
   },
   caregiver: {
-    select: { fullName: true, phone: true, caregiverProfile: { select: { id: true, city: true, locality: true } } }
+    select: { fullName: true, avatarUrl: true, phone: true, caregiverProfile: { select: { id: true, city: true, locality: true } } }
   },
   review: {
     select: { id: true, rating: true, reviewerId: true }

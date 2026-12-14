@@ -46,7 +46,7 @@ const ConversationItem = ({ c, active, myId }) => {
       className={`flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? 'bg-brand-600/15' : 'hover:bg-white/[0.04]'}`}
     >
       <div className="relative">
-        <Avatar name={c.otherUser?.fullName} size="md" />
+        <Avatar name={c.otherUser?.fullName} src={c.otherUser?.avatarUrl} size="md" />
         <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-card text-[11px]">
           {SPECIES_MAP[c.pet?.species]?.emoji}
         </span>
@@ -303,7 +303,7 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
         <button onClick={onBack} className="lg:hidden -ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-soft hover:bg-white/5" aria-label="Volver a conversaciones">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <Avatar name={conversation.otherUser?.fullName} size="md" />
+        <Avatar name={conversation.otherUser?.fullName} src={conversation.otherUser?.avatarUrl} size="md" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-fg">{conversation.otherUser?.fullName}</p>
           <p className="truncate text-xs text-muted">

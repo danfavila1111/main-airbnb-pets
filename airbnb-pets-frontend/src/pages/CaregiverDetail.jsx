@@ -229,7 +229,7 @@ const CaregiverDetail = () => {
             {/* Encabezado */}
             <Card>
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <Avatar name={caregiver.user?.fullName} size="xl" />
+                <Avatar name={caregiver.user?.fullName} src={caregiver.user?.avatarUrl} size="xl" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold text-fg">{caregiver.user?.fullName}</h1>
@@ -296,7 +296,7 @@ const CaregiverDetail = () => {
                     {reviews.map(r => (
                       <li key={r.id} className="border-b border-line pb-4 last:border-0 last:pb-0">
                         <div className="flex items-center gap-3">
-                          <Avatar name={r.reviewer?.fullName} size="sm" />
+                          <Avatar name={r.reviewer?.fullName} src={r.reviewer?.avatarUrl} size="sm" />
                           <div className="flex-1">
                             <p className="text-sm font-semibold text-fg">{r.reviewer?.fullName}</p>
                             <p className="text-xs text-muted">{formatDate(r.createdAt, { month: 'long', year: 'numeric' })}</p>

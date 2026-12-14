@@ -110,7 +110,7 @@ const AdminUsers = () => {
             return (
               <div key={u.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar name={u.fullName} />
+                  <Avatar name={u.fullName} src={u.avatarUrl} />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className={`truncate font-semibold ${u.isActive ? 'text-fg' : 'text-muted line-through'}`}>{u.fullName}</p>

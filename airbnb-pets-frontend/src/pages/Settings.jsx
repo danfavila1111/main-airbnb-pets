@@ -19,7 +19,7 @@ const TABS = [
 
 const MAX_AVATAR_MB = 2
 
-// Redimensiona la imagen a 256px para no llenar el localStorage
+// Recorta al centro y reduce a 256 px (JPEG): la foto se sube ya liviana
 const resizeImage = (file, size = 256) => new Promise((resolve, reject) => {
   const reader = new FileReader()
   reader.onerror = () => reject(new Error('No se pudo leer la imagen'))
@@ -36,7 +36,7 @@ const resizeImage = (file, size = 256) => new Promise((resolve, reject) => {
       const ctx = canvas.getContext('2d')
       // Recorte centrado
       ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
-      resolve(canvas.toDataURL('image/jpeg', 0.85))
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo procesar la imagen')), 'image/jpeg', 0.85)
     }
     img.src = reader.result
   }
@@ -46,36 +46,44 @@ const resizeImage = (file, size = 256) => new Promise((resolve, reject) => {
 const stripPrefix = (phone) => (phone || '').replace(/^\+57/, '')
 
 const AvatarSection = ({ me }) => {
-  const { avatar, setAvatar } = useAuth()
+  const { avatar, uploadAvatar, removeAvatar } = useAuth()
   const toast = useToast()
   const fileRef = useRef(null)
   const [processing, setProcessing] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   const handleFile = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    if (!file.type.startsWith('image/')) { toast.error('Selecciona un archivo de imagen (JPG, PNG o WEBP)'); return }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { toast.error('Selecciona una imagen JPG, PNG o WEBP'); return }
     if (file.size > MAX_AVATAR_MB * 1024 * 1024) { toast.error(`La imagen debe pesar menos de ${MAX_AVATAR_MB} MB`); return }
     setProcessing(true)
     try {
-      setAvatar(await resizeImage(file))
+      await uploadAvatar(await resizeImage(file))
       toast.success('Foto de perfil actualizada')
     } catch (err) {
-      toast.error(err.message)
+      toast.error(getErrorMessage(err, 'No se pudo subir la foto'))
     } finally {
       setProcessing(false)
     }
   }
 
-  const remove = () => {
-    setAvatar(null)
-    toast.success('Foto de perfil eliminada')
+  const remove = async () => {
+    setRemoving(true)
+    try {
+      await removeAvatar()
+      toast.success('Foto de perfil eliminada')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'No se pudo eliminar la foto'))
+    } finally {
+      setRemoving(false)
+    }
   }
 
   return (
     <Card>
-      <CardHeader title="Foto de perfil" description="Una foto clara genera más confianza con otros usuarios." />
+      <CardHeader title="Foto de perfil" description="La verán los dueños y cuidadores con los que interactúes. Una foto clara genera más confianza." />
       <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
         <div className="relative">
           <Avatar name={me.fullName} src={avatar} size="xl" />
@@ -94,12 +102,12 @@ const AvatarSection = ({ me }) => {
           <p className="mt-1 text-xs text-muted">JPG, PNG o WEBP · Máx. {MAX_AVATAR_MB} MB</p>
         </div>
       </div>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={handleFile} />
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFile} />
       <div className="mt-6 flex flex-wrap gap-3">
-        <Button leftIcon={Camera} loading={processing} onClick={() => fileRef.current?.click()}>
+        <Button leftIcon={Camera} loading={processing} disabled={removing} onClick={() => fileRef.current?.click()}>
           {avatar ? 'Cambiar foto' : 'Subir foto'}
         </Button>
-        {avatar && <Button variant="danger-ghost" leftIcon={Trash2} onClick={remove}>Eliminar foto</Button>}
+        {avatar && <Button variant="danger-ghost" leftIcon={Trash2} loading={removing} disabled={processing} onClick={remove}>Eliminar foto</Button>}
       </div>
     </Card>
   )

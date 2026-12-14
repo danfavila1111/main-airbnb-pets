@@ -1,10 +1,26 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { TOKEN_KEY, USER_KEY, clearLocalSession, isTokenExpired, refreshAccessToken } from '../services/api'
+import { deleteAvatar, uploadAvatar as uploadAvatarApi } from '../services/users.service'
 
 const AuthContext = createContext(null)
 
-const avatarKey = (userId) => `avatar_${userId}`
+// Antes la foto se guardaba solo en este navegador (localStorage). Si queda una de esas
+// y la cuenta aún no tiene foto en el servidor, se sube una vez y se borra la copia local.
+const legacyAvatarKey = (userId) => `avatar_${userId}`
+const migrateLegacyAvatar = async (user) => {
+  const dataUrl = localStorage.getItem(legacyAvatarKey(user.id))
+  if (!dataUrl) return null
+  try {
+    if (user.avatarUrl) return null
+    const blob = await (await fetch(dataUrl)).blob()
+    return (await uploadAvatarApi(blob)).avatarUrl
+  } catch {
+    return null
+  } finally {
+    localStorage.removeItem(legacyAvatarKey(user.id))
+  }
+}
 
 // Recupera la sesión guardada. Si el access token venció, intenta renovarlo con la cookie:
 // solo un 401 cierra la sesión (sin conexión se conserva y las páginas mostrarán su error).
@@ -32,8 +48,17 @@ const restoreSession = async () => {
 export const AuthProvider = ({ children }) => {
   const navigate = useNavigate()
   const [user, setUser] = useState(null)
-  const [avatar, setAvatarState] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  // Actualiza los datos del usuario en memoria y en localStorage
+  const updateUser = useCallback((changes) => {
+    setUser(prev => {
+      if (!prev) return prev // la sesión se cerró mientras llegaba la respuesta
+      const next = { ...prev, ...changes }
+      localStorage.setItem(USER_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -41,7 +66,13 @@ export const AuthProvider = ({ children }) => {
       if (cancelled) return
       if (stored) {
         setUser(stored)
-        setAvatarState(localStorage.getItem(avatarKey(stored.id)))
+        // Los datos guardados pueden estar desactualizados (nombre, foto…): traer los del servidor
+        api.get('/users/me').then(({ data }) => {
+          if (cancelled) return
+          const { id, fullName, email, phone, role, avatarUrl } = data
+          updateUser({ id, fullName, email, phone, role, avatarUrl })
+          migrateLegacyAvatar(data).then(url => url && !cancelled && updateUser({ avatarUrl: url }))
+        }).catch(() => {})
       } else {
         clearLocalSession()
       }
@@ -54,9 +85,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem(TOKEN_KEY, accessToken)
     localStorage.setItem(USER_KEY, JSON.stringify(user))
     setUser(user)
-    setAvatarState(localStorage.getItem(avatarKey(user.id)))
+    migrateLegacyAvatar(user).then(url => url && updateUser({ avatarUrl: url }))
     return user
-  }, [])
+  }, [updateUser])
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email: email.trim(), password })
@@ -74,34 +105,23 @@ export const AuthProvider = ({ children }) => {
     api.post('/auth/logout').catch(() => {})
     clearLocalSession()
     setUser(null)
-    setAvatarState(null)
     navigate('/login', { replace: true })
   }, [navigate])
 
-  // Actualiza los datos del usuario en memoria y en localStorage
-  const updateUser = useCallback((changes) => {
-    setUser(prev => {
-      const next = { ...prev, ...changes }
-      localStorage.setItem(USER_KEY, JSON.stringify(next))
-      return next
-    })
-  }, [])
+  // Foto de perfil (se guarda en el servidor y la ven los demás usuarios)
+  const uploadAvatar = useCallback(async (blob) => {
+    const { avatarUrl } = await uploadAvatarApi(blob)
+    updateUser({ avatarUrl })
+  }, [updateUser])
 
-  // La foto de perfil se guarda localmente (el backend aún no soporta subida de archivos)
-  const setAvatar = useCallback((dataUrl) => {
-    if (!user) return
-    try {
-      if (dataUrl) localStorage.setItem(avatarKey(user.id), dataUrl)
-      else localStorage.removeItem(avatarKey(user.id))
-    } catch {
-      throw new Error('La imagen es demasiado grande para guardarse')
-    }
-    setAvatarState(dataUrl)
-  }, [user])
+  const removeAvatar = useCallback(async () => {
+    await deleteAvatar()
+    updateUser({ avatarUrl: null })
+  }, [updateUser])
 
   const value = {
     user,
-    avatar,
+    avatar: user?.avatarUrl || null,
     loading,
     isAuthenticated: !!user,
     isOwner: user?.role === 'OWNER',
@@ -110,7 +130,8 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateUser,
-    setAvatar,
+    uploadAvatar,
+    removeAvatar,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

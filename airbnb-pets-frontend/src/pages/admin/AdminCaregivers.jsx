@@ -17,7 +17,7 @@ const TABS = [
 const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
   <Card>
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-      <Avatar name={p.user.fullName} size="lg" />
+      <Avatar name={p.user.fullName} src={p.user.avatarUrl} size="lg" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-base font-semibold text-fg">{p.user.fullName}</h3>

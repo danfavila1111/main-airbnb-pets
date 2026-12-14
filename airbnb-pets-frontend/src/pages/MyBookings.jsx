@@ -122,7 +122,7 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
             <Badge tone={st.tone} dot>{st.label}</Badge>
           </div>
           <div className="mt-1.5 flex items-center gap-2 text-sm text-soft">
-            <Avatar name={other?.fullName} size="sm" className="!h-5 !w-5 !text-[9px]" />
+            <Avatar name={other?.fullName} src={other?.avatarUrl} size="sm" className="!h-5 !w-5 !text-[9px]" />
             <span className="text-muted">{isOwner ? 'Cuidador:' : 'Dueño:'}</span>
             {isOwner && b.caregiver?.caregiverProfile?.id ? (
               <Link to={`/caregivers/${b.caregiver.caregiverProfile.id}`} className="truncate font-medium hover:text-brand-300">{other?.fullName}</Link>
