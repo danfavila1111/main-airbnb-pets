@@ -3,6 +3,7 @@ const { hashPassword, comparePassword } = require('../utils/hash')
 const { updateMeSchema } = require('../validations/auth.validation')
 const { findUserByEmail, publicUser } = require('../services/auth.service')
 const { handleError } = require('../utils/errors')
+const { photosInclude, withPhotos } = require('./caregiverPhoto.controller')
 const { createSession, revokeAllSessions } = require('../services/session.service')
 const { setRefreshCookie } = require('../utils/sessionCookie')
 const { sendVerificationEmail } = require('../services/emailVerification.service')
@@ -19,12 +20,12 @@ const getMe = async (req, res) => {
         role: true,
         isVerified: true,
         createdAt: true,
-        caregiverProfile: true
+        caregiverProfile: { include: photosInclude }
       }
     })
 
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' })
-    res.json(user)
+    res.json({ ...user, caregiverProfile: withPhotos(user.caregiverProfile) })
   } catch (error) {
     handleError(res, error)
   }

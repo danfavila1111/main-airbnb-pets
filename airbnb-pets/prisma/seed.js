@@ -146,6 +146,7 @@ const main = async () => {
     await prisma.userAvatar.deleteMany({ where: { userId: { in: ids } } })
     await prisma.user.updateMany({ where: seedUsers, data: { avatarUrl: null } })
     await prisma.petPhoto.deleteMany({ where: { pet: { ownerId: { in: ids } } } })
+    await prisma.caregiverPhoto.deleteMany({ where: { profile: { userId: { in: ids } } } })
     await prisma.pet.updateMany({ where: { ownerId: { in: ids } }, data: { photoUrl: null } })
   }
 

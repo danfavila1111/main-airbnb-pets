@@ -2,6 +2,7 @@ const prisma = require('../config/db')
 const { createCaregiverProfileSchema, updateCaregiverProfileSchema } = require('../validations/caregiver.validation')
 const { SERVICE_CITY } = require('../config/location')
 const { handleError } = require('../utils/errors')
+const { photosInclude, withPhotos } = require('./caregiverPhoto.controller')
 
 const createProfile = async (req, res) => {
   try {
@@ -96,7 +97,9 @@ const getCaregivers = async (req, res) => {
           select: {
             fullName: true, avatarUrl: true
           }
-        }
+        },
+        // Para mostrar cuántas fotos tiene en la tarjeta
+        _count: { select: { photos: true } }
       },
       orderBy: [
         { ratingAvg: 'desc' },
@@ -122,7 +125,8 @@ const getCaregiverById = async (req, res) => {
             fullName: true, avatarUrl: true,
             createdAt: true
           }
-        }
+        },
+        ...photosInclude
       }
     })
 
@@ -130,7 +134,7 @@ const getCaregiverById = async (req, res) => {
       return res.status(404).json({ error: 'Cuidador no encontrado' })
     }
 
-    res.json(caregiver)
+    res.json(withPhotos(caregiver))
   } catch (error) {
     handleError(res, error)
   }

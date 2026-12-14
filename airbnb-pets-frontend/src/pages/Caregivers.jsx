@@ -54,7 +54,10 @@ const CaregiverCard = ({ c }) => (
         <p className="text-lg font-bold text-fg">{formatCOP(c.pricePerNight)}</p>
         <p className="text-xs text-muted">por noche</p>
       </div>
-      <span className="text-xs text-muted">Hasta {plural(c.maxPets, 'mascota')}</span>
+      <span className="text-right text-xs text-muted">
+        Hasta {plural(c.maxPets, 'mascota')}
+        {c._count?.photos > 0 && <span className="mt-0.5 block">📷 {plural(c._count.photos, 'foto')} de su espacio</span>}
+      </span>
     </div>
   </Link>
 )

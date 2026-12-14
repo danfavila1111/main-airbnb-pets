@@ -3,6 +3,7 @@ import { Check, ExternalLink, MapPin, Save, Rocket, RefreshCw } from 'lucide-rea
 import { useToast } from '../context/ToastContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useAuth } from '../context/AuthContext'
+import GalleryEditor from '../components/GalleryEditor'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
@@ -131,7 +132,8 @@ const CaregiverProfile = () => {
         ? await updateCaregiverProfile(toPayload(form))
         : await createCaregiverProfile(toPayload(form))
       const values = fromProfile(saved)
-      setProfile(saved)
+      // La respuesta del perfil no trae la galería: conservar la que ya está en pantalla
+      setProfile(prev => ({ ...saved, photos: prev?.photos || [] }))
       setForm(values)
       setInitial(values)
       setSubmitted(false)
@@ -308,6 +310,14 @@ const CaregiverProfile = () => {
             </Card>
           </div>
         </form>
+      )}
+
+      {!loading && !loadError && (
+        <div className="mt-6 lg:w-2/3 lg:pr-4">
+          {profile
+            ? <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />
+            : <Alert tone="info">Después de enviar tu perfil podrás subir fotos de tu espacio.</Alert>}
+        </div>
       )}
     </AppLayout>
   )

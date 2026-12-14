@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin, Users, CalendarDays, Star, ShieldCheck, PawPrint, CheckCircle2, LogIn } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import EmailVerificationBanner from '../components/EmailVerificationBanner'
+import PhotoGallery from '../components/PhotoGallery'
 import { useToast } from '../context/ToastContext'
 import { AdaptiveLayout } from '../components/layout/PublicLayout'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Stars } from '../components/ui'
@@ -157,7 +158,8 @@ const BookingPanel = ({ caregiver }) => {
               )
             })}
           </Select>
-          <div className="grid grid-cols-2 gap-3">
+          {/* En la columna lateral (lg) no caben dos fechas lado a lado */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Input label="Llegada" required type="date" value={form.startDate} min={todayISO()} onChange={set('startDate')} error={submitted && errors.startDate} />
             <Input label="Salida" required type="date" value={form.endDate} min={form.startDate ? addDays(form.startDate, 1) : addDays(todayISO(), 1)} onChange={set('endDate')} error={(submitted || form.endDate) && errors.endDate} />
           </div>
@@ -269,6 +271,13 @@ const CaregiverDetail = () => {
               <CardHeader title="Sobre mí" />
               <p className="whitespace-pre-line text-sm leading-relaxed text-soft">{caregiver.bio}</p>
             </Card>
+
+            {caregiver.photos?.length > 0 && (
+              <Card>
+                <CardHeader title="Su espacio" description="Haz clic en una foto para verla en grande." />
+                <PhotoGallery photos={caregiver.photos} />
+              </Card>
+            )}
 
             <Card>
               <CardHeader title="Mascotas que acepta" />

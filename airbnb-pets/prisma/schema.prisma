@@ -51,7 +51,8 @@ model CaregiverProfile {
   rejectionReason  String?  @map("rejection_reason")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id])
+  user   User             @relation(fields: [userId], references: [id])
+  photos CaregiverPhoto[]
 
   @@map("caregiver_profiles")
 }
@@ -243,4 +244,19 @@ model EmailVerificationToken {
 
   @@index([userId])
   @@map("email_verification_tokens")
+}
+
+// Galería del espacio del cuidador (ver controllers/caregiverPhoto.controller.js)
+model CaregiverPhoto {
+  id        String   @id @default(uuid())
+  profileId String   @map("profile_id")
+  data      Bytes
+  mimeType  String   @map("mime_type")
+  caption   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("caregiver_photos")
 }

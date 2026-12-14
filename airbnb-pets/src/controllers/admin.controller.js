@@ -3,6 +3,7 @@ const { rejectCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES } = require(
 const { emitToUser, disconnectUser } = require('../socket')
 const { notifyCaregiverReview } = require('../services/notification.service')
 const { handleError } = require('../utils/errors')
+const { withPhotos } = require('./caregiverPhoto.controller')
 
 // Errores con status (404) o de validación de reglas (400)
 const fail = (res, error) => handleError(res, error, error.status || 400)
@@ -18,7 +19,7 @@ const getStats = async (req, res) => {
 const listCaregivers = async (req, res) => {
   try {
     const status = CAREGIVER_STATUSES.includes(req.query.status) ? req.query.status : 'pending'
-    res.json(await adminService.listCaregivers(status))
+    res.json((await adminService.listCaregivers(status)).map(withPhotos))
   } catch (error) {
     handleError(res, error)
   }

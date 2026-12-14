@@ -6,6 +6,7 @@ import { Alert, Avatar, Badge, Button, Card, EmptyState, Modal, Skeleton, Textar
 import { useToast } from '../../context/ToastContext'
 import { approveCaregiver, getAdminCaregivers, rejectCaregiver } from '../../services/admin.service'
 import { SPECIES_MAP } from '../../constants'
+import PhotoGallery from '../../components/PhotoGallery'
 import { firstName, formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel } from '../../utils/format'
 
 const TABS = [
@@ -45,6 +46,10 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
     {p.bio
       ? <p className="mt-4 whitespace-pre-wrap rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed text-soft">{p.bio}</p>
       : <p className="mt-4 text-sm italic text-muted">Sin descripción.</p>}
+
+    {p.photos?.length > 0
+      ? <div className="mt-4"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Fotos de su espacio ({p.photos.length})</p><PhotoGallery photos={p.photos} /></div>
+      : <p className="mt-4 text-xs text-muted">Sin fotos de su espacio.</p>}
 
     {status === 'rejected' && (
       <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
