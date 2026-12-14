@@ -20,7 +20,7 @@ export const CardHeader = ({ title, description, action, className = '' }) => (
 )
 
 const BADGE_TONES = {
-  neutral: 'bg-white/5 text-soft border-line',
+  neutral: 'bg-tint/5 text-soft border-line',
   brand: 'bg-brand-500/10 text-brand-300 border-brand-500/25',
   success: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
   warning: 'bg-amber-500/10 text-amber-400 border-amber-500/25',

@@ -4,6 +4,7 @@ import { Menu, X, LayoutDashboard } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { Button, Logo } from '../ui'
 import AppLayout from './AppLayout'
+import ThemeToggle from '../ThemeToggle'
 
 export const PublicNavbar = () => {
   const { isAuthenticated } = useAuth()
@@ -23,6 +24,7 @@ export const PublicNavbar = () => {
         </nav>
 
         <div className="hidden md:flex items-center gap-2">
+          <ThemeToggle />
           {isAuthenticated ? (
             <Button to="/dashboard" leftIcon={LayoutDashboard}>Mi panel</Button>
           ) : (
@@ -33,14 +35,17 @@ export const PublicNavbar = () => {
           )}
         </div>
 
+        <div className="flex items-center gap-1 md:hidden">
+        <ThemeToggle />
         <button
           onClick={() => setOpen(o => !o)}
-          className="md:hidden flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-white/5"
+          className="md:hidden flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-tint/5"
           aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
           aria-expanded={open}
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
+        </div>
       </div>
 
       {open && (

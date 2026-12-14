@@ -43,7 +43,7 @@ const ConversationItem = ({ c, active, myId }) => {
   return (
     <Link
       to={`/messages/${c.bookingId}`}
-      className={`flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? 'bg-brand-600/15' : 'hover:bg-white/[0.04]'}`}
+      className={`flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? 'bg-brand-600/15' : 'hover:bg-tint/[0.04]'}`}
     >
       <div className="relative">
         <Avatar name={c.otherUser?.fullName} src={c.otherUser?.avatarUrl} size="md" />
@@ -302,7 +302,7 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
     <div className="flex h-full flex-col">
       {/* Encabezado */}
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <button onClick={onBack} className="lg:hidden -ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-soft hover:bg-white/5" aria-label="Volver a conversaciones">
+        <button onClick={onBack} className="lg:hidden -ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-soft hover:bg-tint/5" aria-label="Volver a conversaciones">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <Avatar name={conversation.otherUser?.fullName} src={conversation.otherUser?.avatarUrl} size="md" />

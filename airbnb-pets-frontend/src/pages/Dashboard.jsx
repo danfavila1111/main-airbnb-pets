@@ -170,7 +170,7 @@ const Dashboard = () => {
                 const st = BOOKING_STATUS[b.status]
                 return (
                   <li key={b.id}>
-                    <Link to="/my-bookings" className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition hover:bg-white/[0.03]">
+                    <Link to="/my-bookings" className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition hover:bg-tint/[0.03]">
                       <PetAvatar pet={b.pet} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-fg">

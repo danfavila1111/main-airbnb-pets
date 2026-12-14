@@ -339,7 +339,7 @@ const Settings = () => {
                 onClick={() => setSearchParams(id === 'perfil' ? {} : { tab: id }, { replace: true })}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  active ? 'bg-brand-600/15 text-fg' : 'text-soft hover:bg-white/5 hover:text-fg'
+                  active ? 'bg-brand-600/15 text-fg' : 'text-soft hover:bg-tint/5 hover:text-fg'
                 }`}
               >
                 <Icon className={`h-4 w-4 ${active ? 'text-brand-400' : 'text-muted'}`} />{label}

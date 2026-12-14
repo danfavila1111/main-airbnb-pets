@@ -114,7 +114,7 @@ const Home = () => {
           <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(({ icon: Icon, title, desc }, i) => (
               <li key={title} className="relative rounded-2xl border border-line bg-card p-6">
-                <span className="absolute right-5 top-5 text-4xl font-extrabold text-white/[0.04]">{i + 1}</span>
+                <span className="absolute right-5 top-5 text-4xl font-extrabold text-tint/[0.04]">{i + 1}</span>
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/15">
                   <Icon className="h-5 w-5 text-brand-300" />
                 </span>

@@ -78,7 +78,7 @@ export const PasswordInput = forwardRef((props, ref) => {
         <button
           type="button"
           onClick={() => setVisible(v => !v)}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-white/5 transition"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-tint/5 transition"
           aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
           tabIndex={-1}
         >

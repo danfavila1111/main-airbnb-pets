@@ -6,6 +6,7 @@ import { useSocket } from '../../context/SocketContext'
 import { ROLE_LABEL, homeFor } from '../../constants'
 import { Avatar, Logo, ConfirmDialog } from '../ui'
 import EmailVerificationBanner from '../EmailVerificationBanner'
+import ThemeToggle from '../ThemeToggle'
 
 const ADMIN_NAV = [
   { label: 'Resumen', icon: LayoutDashboard, to: '/admin' },
@@ -31,7 +32,7 @@ const NavItem = ({ to, icon: Icon, label, onClick, badge }) => (
     onClick={onClick}
     className={({ isActive }) => [
       'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
-      isActive ? 'bg-brand-600/15 text-fg' : 'text-soft hover:bg-white/5 hover:text-fg',
+      isActive ? 'bg-brand-600/15 text-fg' : 'text-soft hover:bg-tint/5 hover:text-fg',
     ].join(' ')}
   >
     {({ isActive }) => (
@@ -54,8 +55,9 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
   const badges = { unread: unreadCount }
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center px-5 border-b border-line">
+      <div className="flex h-16 items-center justify-between px-5 border-b border-line">
         <Logo to={homeFor(user?.role)} />
+        {!onNavigate && <ThemeToggle />}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
@@ -117,14 +119,17 @@ const AppLayout = ({ children }) => {
       {/* Barra superior móvil */}
       <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface/90 backdrop-blur px-4">
         <Logo to={homeFor(user?.role)} />
+        <div className="flex items-center gap-1">
+        <ThemeToggle />
         <button
           onClick={() => setMobileOpen(true)}
-          className="relative flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-white/5"
+          className="relative flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-tint/5"
           aria-label={unreadCount ? `Abrir menú (${unreadCount} mensajes sin leer)` : 'Abrir menú'}
         >
           <Menu className="h-5 w-5" />
           {unreadCount > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand-500" />}
         </button>
+        </div>
       </header>
 
       {/* Drawer móvil */}
@@ -134,7 +139,7 @@ const AppLayout = ({ children }) => {
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-surface animate-slide-right">
             <button
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3.5 flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-white/5"
+              className="absolute right-3 top-3.5 flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-tint/5"
               aria-label="Cerrar menú"
             >
               <X className="h-5 w-5" />

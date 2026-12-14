@@ -183,7 +183,7 @@ const ChatbotWidget = () => {
             {messages.length > 0 && (
               <button
                 onClick={reset}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg transition"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-tint/5 hover:text-fg transition"
                 aria-label="Nueva conversación"
                 title="Nueva conversación"
               >
@@ -192,7 +192,7 @@ const ChatbotWidget = () => {
             )}
             <button
               onClick={() => setOpen(false)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg transition"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-tint/5 hover:text-fg transition"
               aria-label="Cerrar asistente"
             >
               <X className="h-5 w-5" />

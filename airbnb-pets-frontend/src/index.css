@@ -18,7 +18,43 @@
   --accent-purple-light: #8b5cf6;
   --accent-green: #10b981;
 
+  --tint: 255 255 255;
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  --c-brand-200: 221 214 254; --c-brand-300: 196 181 253; --c-brand-400: 167 139 250;
+  --c-red-300: 252 165 165; --c-red-400: 248 113 113;
+  --c-amber-100: 254 243 199; --c-amber-200: 253 230 138; --c-amber-300: 252 211 77; --c-amber-400: 251 191 36;
+  --c-emerald-300: 110 231 183; --c-emerald-400: 52 211 153;
+  --c-sky-200: 186 230 253; --c-sky-300: 125 211 252; --c-sky-400: 56 189 248;
+  --c-orange-400: 251 146 60; --c-lime-400: 163 230 53;
+
   color-scheme: dark;
+}
+
+/* Tema claro de la marca */
+html.light {
+  --bg-primary: #f6f6fb;
+  --bg-secondary: #fbfbfe;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f1f8;
+  --border: #e4e4ef;
+  --border-strong: #cfcfe0;
+  --text-primary: #14142b;
+  --text-secondary: #4b5168;
+  --text-muted: #6b7189;
+  --tint: 20 20 60;
+  --shadow-card: 0 1px 2px rgba(20,20,60,0.06), 0 8px 24px -12px rgba(20,20,60,0.18);
+  --c-brand-200: 91 33 182; --c-brand-300: 109 40 217; --c-brand-400: 124 58 237;
+  --c-red-300: 185 28 28; --c-red-400: 220 38 38;
+  --c-amber-100: 120 53 15; --c-amber-200: 146 64 14; --c-amber-300: 180 83 9; --c-amber-400: 217 119 6;
+  --c-emerald-300: 4 120 87; --c-emerald-400: 5 150 105;
+  --c-sky-200: 7 89 133; --c-sky-300: 3 105 161; --c-sky-400: 2 132 199;
+  --c-orange-400: 234 88 12; --c-lime-400: 101 163 13;
+
+  color-scheme: light;
+}
+
+html.light input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
 }
 
 @layer base {

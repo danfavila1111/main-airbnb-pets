@@ -158,7 +158,7 @@ const AdminCaregivers = () => {
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
               className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                tab === t.key ? 'bg-brand-600 text-white shadow-glow' : 'text-soft hover:bg-white/5 hover:text-fg'
+                tab === t.key ? 'bg-brand-600 text-white shadow-glow' : 'text-soft hover:bg-tint/5 hover:text-fg'
               }`}
             >
               {t.label}

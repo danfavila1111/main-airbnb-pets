@@ -1,3 +1,5 @@
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -22,16 +24,25 @@ export default {
         soft: 'var(--text-secondary)',
         muted: 'var(--text-muted)',
         // Marca
+        // Tonos claros: cambian en el tema claro (index.css) para conservar el contraste
+        tint: v('tint'),
         brand: {
-          300: '#c4b5fd',
-          400: '#a78bfa',
+          200: v('c-brand-200'),
+          300: v('c-brand-300'),
+          400: v('c-brand-400'),
           500: '#8b5cf6',
           600: '#7c3aed',
           700: '#6d28d9',
         },
+        red: { 300: v('c-red-300'), 400: v('c-red-400') },
+        amber: { 100: v('c-amber-100'), 200: v('c-amber-200'), 300: v('c-amber-300'), 400: v('c-amber-400') },
+        emerald: { 300: v('c-emerald-300'), 400: v('c-emerald-400') },
+        sky: { 200: v('c-sky-200'), 300: v('c-sky-300'), 400: v('c-sky-400') },
+        orange: { 400: v('c-orange-400') },
+        lime: { 400: v('c-lime-400') },
       },
       boxShadow: {
-        card: '0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5)',
+        card: 'var(--shadow-card)',
         glow: '0 8px 24px -8px rgba(124,58,237,0.55)',
       },
       keyframes: {

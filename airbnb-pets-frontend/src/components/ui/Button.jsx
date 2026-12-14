@@ -5,7 +5,7 @@ import Spinner from './Spinner'
 const VARIANTS = {
   primary: 'bg-brand-600 text-white hover:bg-brand-500 active:bg-brand-700 shadow-glow',
   secondary: 'bg-card text-fg border border-line hover:bg-elevated hover:border-line-strong',
-  ghost: 'text-soft hover:text-fg hover:bg-white/5',
+  ghost: 'text-soft hover:text-fg hover:bg-tint/5',
   danger: 'bg-red-600 text-white hover:bg-red-500 active:bg-red-700',
   'danger-ghost': 'text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/30',
   success: 'bg-emerald-600 text-white hover:bg-emerald-500 active:bg-emerald-700',

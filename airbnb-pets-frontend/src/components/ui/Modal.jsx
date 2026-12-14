@@ -54,7 +54,7 @@ const Modal = ({ open, onClose, title, description, size = 'md', children, foote
             data-close
             onClick={onClose}
             disabled={closeDisabled}
-            className="-mr-2 -mt-1 flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-white/5 transition disabled:opacity-40"
+            className="-mr-2 -mt-1 flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-tint/5 transition disabled:opacity-40"
             aria-label="Cerrar"
           >
             <X className="h-5 w-5" />

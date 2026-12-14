@@ -1,5 +1,6 @@
 import { ShieldCheck, Star, MessageCircle } from 'lucide-react'
 import { Logo } from '../ui'
+import ThemeToggle from '../ThemeToggle'
 
 const FEATURES = [
   { icon: ShieldCheck, title: 'Cuidadores verificados', desc: 'Perfiles revisados antes de publicarse' },
@@ -46,7 +47,8 @@ const AuthLayout = ({ heading, highlight, subheading, children }) => (
     </div>
 
     {/* Formulario */}
-    <div className="flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
+    <div className="relative flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
+      <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-full max-w-md">
         <div className="mb-10 lg:hidden">
           <Logo size="lg" />
