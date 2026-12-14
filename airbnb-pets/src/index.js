@@ -2,6 +2,7 @@ const express = require('express')
 const helmet = require('helmet')
 const cors = require('cors')
 const rateLimit = require('express-rate-limit')
+const cookieParser = require('cookie-parser')
 const dotenv = require('dotenv')
 const { createServer } = require('http')
 const { setupSocket } = require('./socket')
@@ -56,6 +57,7 @@ const chatbotLimiter = rateLimit({
 })
 
 app.use(express.json({ limit: '100kb' }))
+app.use(cookieParser())
 
 // Rutas
 app.get('/health', (req, res) => {

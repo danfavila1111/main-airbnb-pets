@@ -1,29 +1,31 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import api, { TOKEN_KEY, USER_KEY } from '../services/api'
+import api, { TOKEN_KEY, USER_KEY, clearLocalSession, isTokenExpired, refreshAccessToken } from '../services/api'
 
 const AuthContext = createContext(null)
 
 const avatarKey = (userId) => `avatar_${userId}`
 
-// Lee la expiración del JWT sin verificar la firma (solo para no usar tokens vencidos)
-const isTokenExpired = (token) => {
+// Recupera la sesión guardada. Si el access token venció, intenta renovarlo con la cookie:
+// solo un 401 cierra la sesión (sin conexión se conserva y las páginas mostrarán su error).
+const restoreSession = async () => {
+  let stored
   try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return payload.exp ? payload.exp * 1000 < Date.now() : false
+    stored = JSON.parse(localStorage.getItem(USER_KEY))
   } catch {
-    return true
+    stored = null
   }
-}
-
-const readStoredUser = () => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (!token || !stored?.id) return null
+  if (!isTokenExpired(token)) return stored
   try {
-    const token = localStorage.getItem(TOKEN_KEY)
-    const stored = localStorage.getItem(USER_KEY)
-    if (!token || !stored || isTokenExpired(token)) return null
-    return JSON.parse(stored)
-  } catch {
-    return null
+    return (await refreshAccessToken()).user
+  } catch (err) {
+    if (err.response?.status === 401) {
+      sessionStorage.setItem('session_expired', '1')
+      return null
+    }
+    return stored
   }
 }
 
@@ -34,15 +36,18 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const stored = readStoredUser()
-    if (stored) {
-      setUser(stored)
-      setAvatarState(localStorage.getItem(avatarKey(stored.id)))
-    } else {
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
-    }
-    setLoading(false)
+    let cancelled = false
+    restoreSession().then((stored) => {
+      if (cancelled) return
+      if (stored) {
+        setUser(stored)
+        setAvatarState(localStorage.getItem(avatarKey(stored.id)))
+      } else {
+        clearLocalSession()
+      }
+      setLoading(false)
+    })
+    return () => { cancelled = true }
   }, [])
 
   const startSession = useCallback(({ accessToken, user }) => {
@@ -64,9 +69,10 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USER_KEY)
-    sessionStorage.removeItem('chatbot') // conversación con el asistente (ChatbotWidget)
+    // Revoca el refresh token en el servidor (la cookie viaja con la petición aunque
+    // ya se haya borrado la sesión local); si falla, la cookie vence sola
+    api.post('/auth/logout').catch(() => {})
+    clearLocalSession()
     setUser(null)
     setAvatarState(null)
     navigate('/login', { replace: true })

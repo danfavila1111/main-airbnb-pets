@@ -1,3 +1,4 @@
+const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
 
 const generateAccessToken = (payload) => {
@@ -6,9 +7,11 @@ const generateAccessToken = (payload) => {
   })
 }
 
+// jwtid aleatorio: dos tokens emitidos en el mismo segundo no pueden ser idénticos
 const generateRefreshToken = (payload) => {
   return jwt.sign(payload, process.env.JWT_REFRESH_SECRET, {
-    expiresIn: process.env.JWT_REFRESH_EXPIRES_IN
+    expiresIn: process.env.JWT_REFRESH_EXPIRES_IN,
+    jwtid: crypto.randomUUID()
   })
 }
 

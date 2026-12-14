@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { io } from 'socket.io-client'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
-import { TOKEN_KEY } from '../services/api'
+import { TOKEN_KEY, getValidAccessToken, refreshAccessToken } from '../services/api'
 import { getUnreadCount } from '../services/messages.service'
 import { firstName } from '../utils/format'
 
@@ -29,12 +29,22 @@ export const SocketProvider = ({ children }) => {
 
   useEffect(() => {
     if (!isAuthenticated) return
+    // auth como función: cada (re)conexión usa el access token vigente, renovándolo si venció
     const s = io({
       path: '/socket.io',
-      auth: { token: localStorage.getItem(TOKEN_KEY) },
+      auth: (cb) => getValidAccessToken()
+        .then(token => cb({ token }))
+        .catch(() => cb({ token: localStorage.getItem(TOKEN_KEY) })),
       transports: ['websocket', 'polling'],
     })
-    s.on('connect', () => { setConnected(true); refreshUnread() })
+    // Si el servidor rechaza el token, Socket.io no reintenta solo: renovar y reconectar una vez
+    let retriedAuth = false
+    s.on('connect_error', () => {
+      if (s.active || retriedAuth) return
+      retriedAuth = true
+      refreshAccessToken().then(() => s.connect()).catch(() => {})
+    })
+    s.on('connect', () => { retriedAuth = false; setConnected(true); refreshUnread() })
     s.on('disconnect', () => setConnected(false))
     setSocket(s)
     return () => {

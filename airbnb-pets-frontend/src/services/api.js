@@ -9,24 +9,90 @@ const api = axios.create({
   timeout: 15000,
 })
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY)
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+// Sesión: el access token (corto) vive en localStorage; el refresh token en una cookie httpOnly
+// que solo se envía a /api/auth. Antes de que el access token venza se pide uno nuevo.
+
+// Lee la expiración del JWT sin verificar la firma (solo para saber cuándo renovarlo)
+export const isTokenExpired = (token, marginMs = 0) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return payload.exp ? payload.exp * 1000 - marginMs < Date.now() : false
+  } catch {
+    return true
   }
+}
+
+// Una sola renovación a la vez: las peticiones simultáneas esperan la misma promesa.
+// Se usa axios directo (no `api`) para no pasar por los interceptores.
+let refreshing = null
+export const refreshAccessToken = () => {
+  if (!refreshing) {
+    refreshing = axios.post('/api/auth/refresh', null, { timeout: 15000 })
+      .then(({ data }) => {
+        localStorage.setItem(TOKEN_KEY, data.accessToken)
+        localStorage.setItem(USER_KEY, JSON.stringify(data.user))
+        return data
+      })
+      .finally(() => { refreshing = null })
+  }
+  return refreshing
+}
+
+// Access token vigente (renovándolo si vence en menos de 30 s); null si no hay sesión
+export const getValidAccessToken = async () => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (!token || !isTokenExpired(token, 30000)) return token
+  return (await refreshAccessToken()).accessToken
+}
+
+export const clearLocalSession = () => {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+  sessionStorage.removeItem('chatbot') // conversación con el asistente (ChatbotWidget)
+}
+
+const expireSession = () => {
+  clearLocalSession()
+  sessionStorage.setItem('session_expired', '1')
+  window.location.replace('/login')
+}
+
+const isAuthRequest = (config) => config?.url?.startsWith('/auth/')
+// Solo un 401 de /auth/refresh significa que la sesión terminó (un error de red no)
+const isSessionOver = (error) => error?.response?.status === 401
+
+api.interceptors.request.use(async (config) => {
+  if (isAuthRequest(config)) return config
+  let token = localStorage.getItem(TOKEN_KEY)
+  if (token && isTokenExpired(token, 30000)) {
+    try {
+      token = await getValidAccessToken()
+    } catch (err) {
+      if (isSessionOver(err)) expireSession()
+      // Sin conexión: se envía con el token viejo y la página mostrará su error
+    }
+  }
+  if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
 
-// Sesión expirada: limpiar y mandar al login (excepto en las rutas de auth)
+// 401 con sesión: renovar una vez y reintentar; si no se puede, mandar al login
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    const isAuthRequest = error.config?.url?.startsWith('/auth/')
-    if (error.response?.status === 401 && !isAuthRequest && localStorage.getItem(TOKEN_KEY)) {
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
-      sessionStorage.setItem('session_expired', '1')
-      window.location.replace('/login')
+  async (error) => {
+    const { config, response } = error
+    if (response?.status === 401 && !isAuthRequest(config) && localStorage.getItem(TOKEN_KEY)) {
+      if (!config._retried) {
+        config._retried = true
+        try {
+          const { accessToken } = await refreshAccessToken()
+          config.headers.Authorization = `Bearer ${accessToken}`
+          return api(config)
+        } catch (err) {
+          if (!isSessionOver(err)) return Promise.reject(error)
+        }
+      }
+      expireSession()
     }
     return Promise.reject(error)
   }

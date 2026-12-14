@@ -18,6 +18,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Errores: usar `handleError` (`utils/errors.js`). Zod 4 usa `error.issues`. La respuesta `{ error, fields }` alimenta los errores por campo del frontend.
 - Duplicadas en ambos repos (cambiar las dos): reglas de contraseña (`validations/auth.validation.js` ↔ `utils/validators.js`) y Bogotá/localidades (`config/location.js` ↔ `constants/index.js`).
 - `authenticate` y el socket verifican en la BD que el usuario siga existiendo y activo.
+- Sesión: access token de 15 min en `localStorage` + refresh token en cookie httpOnly (`/api/auth`, en BD solo el hash) con rotación y detección de reutilización (`services/session.service.js`). El frontend renueva solo (`services/api.js`: `getValidAccessToken`/`refreshAccessToken`; también el socket). Las peticiones fuera de `api` (axios/fetch directo) no se renuevan.
 - Fechas: se envían como `YYYY-MM-DD` (medianoche UTC); usar `earliestStartDate()` y formatear con `timeZone: 'UTC'`.
 - Pagos de prueba (pasarela simulada, sin cobros reales): el dueño paga tras la confirmación (`POST /api/bookings/:id/pay`); sin pago no se puede iniciar el cuidado y la reserva vence al pasar la fecha de inicio; cancelar una pagada la anula (VOIDED). Tarjetas de prueba en `validations/payment.validation.js` ↔ `components/PaymentModal.jsx` (4242… aprueba, 4000 0000 0000 0002 rechaza). Solo se guardan marca y últimos 4 dígitos.
 - Ciclo de reserva, reseñas y chat: ver comentarios en `services/booking.service.js` y `services/message.service.js`, y en `src/socket.js` (eventos por sala `user:<id>`).
@@ -36,4 +37,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
 
 ## Pendiente
-Siguiente: refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
+Siguiente: panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.

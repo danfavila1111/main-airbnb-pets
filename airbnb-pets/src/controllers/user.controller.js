@@ -3,6 +3,8 @@ const { hashPassword, comparePassword } = require('../utils/hash')
 const { updateMeSchema } = require('../validations/auth.validation')
 const { findUserByEmail, publicUser } = require('../services/auth.service')
 const { handleError } = require('../utils/errors')
+const { createSession, revokeAllSessions } = require('../services/session.service')
+const { setRefreshCookie } = require('../utils/sessionCookie')
 
 const getMe = async (req, res) => {
   try {
@@ -68,9 +70,11 @@ const updateMe = async (req, res) => {
       data: updateData
     })
 
-    // Al cambiar la contraseña se invalidan las demás sesiones
+    // Al cambiar la contraseña se cierran todas las sesiones y esta recibe una nueva
+    // (su access token actual sigue vigente hasta vencer; luego se renueva con la cookie nueva)
     if (newPassword) {
-      await prisma.refreshToken.deleteMany({ where: { userId: user.id } })
+      await revokeAllSessions(user.id)
+      setRefreshCookie(res, await createSession(user))
     }
 
     res.json(publicUser(user))

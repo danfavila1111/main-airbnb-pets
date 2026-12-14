@@ -1,6 +1,6 @@
 const prisma = require('../config/db')
 const { hashPassword, comparePassword } = require('../utils/hash')
-const { generateAccessToken, generateRefreshToken } = require('../utils/jwt')
+const { createSession } = require('./session.service')
 
 // Los correos se guardan en minúscula, pero cuentas antiguas pueden tener mayúsculas
 const findUserByEmail = (email) => prisma.user.findFirst({
@@ -15,25 +15,8 @@ const publicUser = (user) => ({
   role: user.role
 })
 
-// Genera tokens y guarda el refresh token en BD
-const issueSession = async (user) => {
-  const payload = { id: user.id, role: user.role }
-  const accessToken = generateAccessToken(payload)
-  const refreshToken = generateRefreshToken(payload)
-
-  const expiresAt = new Date()
-  expiresAt.setDate(expiresAt.getDate() + 7)
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      token: refreshToken,
-      expiresAt
-    }
-  })
-
-  return { user: publicUser(user), accessToken, refreshToken }
-}
+// Ver services/session.service.js (el controlador pone el refresh token en una cookie)
+const issueSession = createSession
 
 const register = async ({ fullName, email, password, phone, role }) => {
   const existingUser = await findUserByEmail(email)
