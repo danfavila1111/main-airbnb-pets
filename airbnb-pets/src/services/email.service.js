@@ -62,10 +62,14 @@ const saveToOutbox = async (mail) => {
   console.log(`[correo] guardado en .outbox (ver /dev/correos): "${mail.subject}" para ${mail.to}`)
 }
 
+// Las cuentas del seed usan correos inventados (@prueba.com): sus correos van siempre al buzón
+// de prueba, aunque haya SMTP, para no generar rebotes en la cuenta de Gmail
+const isTestAddress = (to) => /@prueba\.com$/i.test(String(to).trim())
+
 // { to, subject, title, paragraphs, action, footnote }
 const sendEmail = async ({ to, subject, ...content }) => {
   const { html, text } = renderEmail(content)
-  if (usesOutbox()) return saveToOutbox({ to, subject, html, text })
+  if (usesOutbox() || isTestAddress(to)) return saveToOutbox({ to, subject, html, text })
   await getTransport().sendMail({
     from: process.env.MAIL_FROM || `AirbnPets <${process.env.SMTP_USER}>`,
     to, subject, html, text
@@ -89,4 +93,4 @@ const listOutbox = async () => {
 
 const clearOutbox = () => fs.rm(OUTBOX_DIR, { recursive: true, force: true })
 
-module.exports = { getTransport, sendEmail, sendEmailInBackground, usesOutbox, listOutbox, clearOutbox }
+module.exports = { getTransport, isTestAddress, sendEmail, sendEmailInBackground, usesOutbox, listOutbox, clearOutbox }

@@ -51,7 +51,7 @@ const ForgotPassword = () => {
           <p className="mt-3 text-sm text-muted">¿No llega? Revisa la carpeta de spam o vuelve a intentarlo en un minuto.</p>
           {import.meta.env.DEV && (
             <Alert tone="info" className="mt-6">
-              Modo desarrollo: los correos no se envían de verdad.{' '}
+              Modo desarrollo: los correos de las cuentas de prueba (@prueba.com) no salen del equipo.{' '}
               <Link to="/dev/correos" className="font-semibold text-brand-300 hover:underline">Abrir el buzón de prueba</Link>
             </Alert>
           )}

@@ -1,6 +1,7 @@
 const adminService = require('../services/admin.service')
 const { rejectCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES } = require('../validations/admin.validation')
 const { emitToUser, disconnectUser } = require('../socket')
+const { notifyCaregiverReview } = require('../services/notification.service')
 const { handleError } = require('../utils/errors')
 
 // Errores con status (404) o de validación de reglas (400)
@@ -28,6 +29,7 @@ const approveCaregiver = async (req, res) => {
   try {
     const profile = await adminService.approveCaregiver(req.params.id)
     emitToUser(profile.userId, 'caregiver_review', { status: 'approved' })
+    notifyCaregiverReview(profile.userId, { approved: true })
     res.json(profile)
   } catch (error) {
     fail(res, error)
@@ -39,6 +41,7 @@ const rejectCaregiver = async (req, res) => {
     const { reason } = rejectCaregiverSchema.parse(req.body || {})
     const profile = await adminService.rejectCaregiver(req.params.id, reason)
     emitToUser(profile.userId, 'caregiver_review', { status: 'rejected', reason })
+    notifyCaregiverReview(profile.userId, { approved: false, reason })
     res.json(profile)
   } catch (error) {
     fail(res, error)

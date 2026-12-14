@@ -24,7 +24,7 @@ const DevEmails = () => {
       setSelected(s => data.find(m => m.id === s?.id) || data[0] || null)
     } catch (err) {
       setError(err.response?.status === 404
-        ? 'El buzón de prueba no está disponible: el backend tiene SMTP configurado o corre en producción.'
+        ? 'El buzón de prueba no está disponible: el backend corre en modo producción.'
         : getErrorMessage(err, 'No pudimos cargar el buzón'))
     } finally {
       setLoading(false)
@@ -56,7 +56,7 @@ const DevEmails = () => {
             <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-soft"><ArrowLeft className="h-4 w-4" /> Volver a la app</Link>
             <h1 className="flex items-center gap-2 text-2xl font-bold text-fg"><Inbox className="h-6 w-6 text-brand-400" /> Buzón de prueba</h1>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
-              <FlaskConical className="h-4 w-4 text-amber-400" /> Solo en desarrollo: estos correos no salieron del equipo.
+              <FlaskConical className="h-4 w-4 text-amber-400" /> Solo en desarrollo: estos correos no salieron del equipo (cuentas @prueba.com, o todos si no hay SMTP).
             </p>
           </div>
           <div className="flex gap-2">

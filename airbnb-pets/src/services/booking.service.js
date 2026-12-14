@@ -263,7 +263,7 @@ const cancelBooking = (bookingId, userId, reason) => prisma.$transaction(async (
     })
   }
 
-  return tx.booking.update({
+  const cancelled = await tx.booking.update({
     where: { id: bookingId },
     data: {
       status: 'CANCELLED',
@@ -271,6 +271,8 @@ const cancelBooking = (bookingId, userId, reason) => prisma.$transaction(async (
     },
     include: bookingInclude
   })
+  // Para los avisos: rechazo (pendiente) vs. cancelación, y si hubo reembolso
+  return { booking: cancelled, previousStatus: booking.status, refunded: isPaid(booking) }
 })
 
 // Pago de prueba (pasarela simulada): el dueño paga una reserva confirmada antes de la fecha de inicio.

@@ -11,6 +11,7 @@ const { createBookingSchema, cancelBookingSchema } = require('../validations/boo
 const { payBookingSchema } = require('../validations/payment.validation')
 const { handleError } = require('../utils/errors')
 const { emitToParticipants } = require('../socket')
+const { notifyBooking } = require('../services/notification.service')
 
 const createBookingController = async (req, res) => {
   try {
@@ -20,6 +21,7 @@ const createBookingController = async (req, res) => {
       ...data
     })
     notifyUpdate(booking)
+    notifyBooking('created', booking.id)
     res.status(201).json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -39,11 +41,12 @@ const getMyBookingsController = async (req, res) => {
 const notifyUpdate = (booking) =>
   emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
 
-// Acciones del cuidador sobre una reserva (confirmar, iniciar, finalizar)
-const caregiverAction = (action) => async (req, res) => {
+// Acciones del cuidador sobre una reserva (confirmar, iniciar, finalizar); event: aviso por correo al dueño
+const caregiverAction = (action, event) => async (req, res) => {
   try {
     const booking = await action(req.params.id, req.user.id)
     notifyUpdate(booking)
+    notifyBooking(event, booking.id)
     res.json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -53,8 +56,11 @@ const caregiverAction = (action) => async (req, res) => {
 const cancelBookingController = async (req, res) => {
   try {
     const { reason } = cancelBookingSchema.parse(req.body || {})
-    const booking = await cancelBooking(req.params.id, req.user.id, reason)
+    const { booking, previousStatus, refunded } = await cancelBooking(req.params.id, req.user.id, reason)
     notifyUpdate(booking)
+    // Un cuidador que cancela una solicitud pendiente la está rechazando
+    const rejected = previousStatus === 'PENDING' && req.user.id === booking.caregiverId
+    notifyBooking(rejected ? 'rejected' : 'cancelled', booking.id, { cancelledBy: req.user.id, refunded })
     res.json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -73,6 +79,7 @@ const payBookingController = async (req, res) => {
       })
     }
     notifyUpdate(booking)
+    notifyBooking('paid', booking.id)
     res.json(booking)
   } catch (error) {
     handleError(res, error, 400)
@@ -82,9 +89,9 @@ const payBookingController = async (req, res) => {
 module.exports = {
   createBookingController,
   getMyBookingsController,
-  confirmBookingController: caregiverAction(confirmBooking),
-  startBookingController: caregiverAction(startBooking),
-  completeBookingController: caregiverAction(completeBooking),
+  confirmBookingController: caregiverAction(confirmBooking, 'confirmed'),
+  startBookingController: caregiverAction(startBooking, 'started'),
+  completeBookingController: caregiverAction(completeBooking, 'completed'),
   cancelBookingController,
   payBookingController
 }
