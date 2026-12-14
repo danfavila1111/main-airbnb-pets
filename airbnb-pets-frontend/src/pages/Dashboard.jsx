@@ -182,7 +182,7 @@ const Dashboard = () => {
           {isOwner ? (
             <>
               <ActionCard to="/caregivers" icon={Search} title="Buscar cuidadores" desc="Encuentra al cuidador ideal" />
-              <ActionCard to="/my-pets" icon={PawPrint} title="Mis mascotas" desc={pets.length ? plural(pets.length, 'mascota registrada', 'mascotas registradas') : 'Registra tu primera mascota'} />
+              <ActionCard to="/my-pets" icon={PawPrint} title="Mis mascotas" desc={loading ? 'Tus mascotas registradas' : pets.length ? plural(pets.length, 'mascota registrada', 'mascotas registradas') : 'Registra tu primera mascota'} />
               <ActionCard to="/my-bookings" icon={CalendarDays} title="Mis reservas" desc="Historial y estado de tus reservas" />
             </>
           ) : (

@@ -32,7 +32,8 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-[100] flex flex-col gap-2 sm:w-96 pointer-events-none" aria-live="polite">
+      {/* Arriba: abajo a la derecha está el botón y el panel del asistente (ChatbotWidget) */}
+      <div className="fixed top-4 right-4 left-4 sm:left-auto z-[100] flex flex-col gap-2 sm:w-96 pointer-events-none" aria-live="polite">
         {toasts.map(t => {
           const tone = TONES[t.tone]
           const Icon = tone.icon
