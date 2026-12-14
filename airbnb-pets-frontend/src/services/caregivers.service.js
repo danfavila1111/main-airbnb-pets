@@ -12,6 +12,8 @@ export const uploadCaregiverPhoto = (blob, caption) =>
   api.post('/caregivers/profile/photos', blob, { headers: { 'Content-Type': blob.type }, params: caption ? { caption } : {} }).then(r => r.data)
 export const updateCaregiverPhotoCaption = (id, caption) => api.patch(`/caregivers/profile/photos/${id}`, { caption }).then(r => r.data)
 export const deleteCaregiverPhoto = (id) => api.delete(`/caregivers/profile/photos/${id}`)
+// ids: todas las fotos del cuidador en el orden deseado (la primera es la principal)
+export const reorderCaregiverPhotos = (ids) => api.put('/caregivers/profile/photos/order', { ids }).then(r => r.data)
 export const MAX_CAREGIVER_PHOTOS = 8
 
 export const getCaregiverReviews = (caregiverUserId) => api.get(`/reviews/caregiver/${caregiverUserId}`).then(r => r.data)

@@ -253,6 +253,7 @@ model CaregiverPhoto {
   data      Bytes
   mimeType  String   @map("mime_type")
   caption   String?
+  position  Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at")
 
   profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)

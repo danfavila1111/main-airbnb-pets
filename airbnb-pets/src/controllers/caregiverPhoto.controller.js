@@ -12,7 +12,8 @@ const captionSchema = z.string().trim().max(80, 'La descripción no puede supera
 
 // Lo que se envía al frontend (sin los bytes)
 const photoSelect = { id: true, caption: true }
-const photoOrder = { createdAt: 'asc' }
+// Orden elegido por el cuidador (position 0 = foto principal)
+const photoOrder = [{ position: 'asc' }, { createdAt: 'asc' }]
 const toPhoto = (p) => ({ id: p.id, caption: p.caption, url: `/api/caregivers/photos/${p.id}` })
 
 // Agrega `photos` con su URL a un perfil que incluyó photos: { select: photoSelect }
@@ -47,12 +48,13 @@ const uploadPhoto = async (req, res) => {
     const profile = await findOwnProfile(req.user.id)
     const caption = captionSchema.parse(req.query.caption)
     const mimeType = validateImage(req.body)
-    const count = await prisma.caregiverPhoto.count({ where: { profileId: profile.id } })
+    const { _count: count, _max: max } = await prisma.caregiverPhoto.aggregate({ where: { profileId: profile.id }, _count: true, _max: { position: true } })
     if (count >= MAX_PHOTOS) {
       return res.status(400).json({ error: `Puedes tener hasta ${MAX_PHOTOS} fotos. Elimina alguna para subir otra.` })
     }
     const photo = await prisma.caregiverPhoto.create({
-      data: { profileId: profile.id, data: req.body, mimeType, caption },
+      // Las nuevas van al final
+      data: { profileId: profile.id, data: req.body, mimeType, caption, position: (max.position ?? -1) + 1 },
       select: photoSelect
     })
     res.status(201).json(toPhoto(photo))
@@ -82,6 +84,27 @@ const deletePhoto = async (req, res) => {
   }
 }
 
+// Cuerpo: { ids: [...] } con TODAS las fotos del cuidador, en el orden deseado
+const reorderSchema = z.object({
+  ids: z.array(z.string().uuid('Foto inválida'), { error: 'Envía el orden de las fotos' }).max(MAX_PHOTOS)
+})
+
+const reorderPhotos = async (req, res) => {
+  try {
+    const profile = await findOwnProfile(req.user.id)
+    const { ids } = reorderSchema.parse(req.body || {})
+    const current = await prisma.caregiverPhoto.findMany({ where: { profileId: profile.id }, select: { id: true } })
+    const sameSet = ids.length === current.length && new Set(ids).size === ids.length && current.every(p => ids.includes(p.id))
+    if (!sameSet) return res.status(400).json({ error: 'El orden no coincide con tus fotos. Recarga la página e inténtalo de nuevo.' })
+
+    await prisma.$transaction(ids.map((id, position) => prisma.caregiverPhoto.update({ where: { id }, data: { position } })))
+    const photos = await prisma.caregiverPhoto.findMany({ where: { profileId: profile.id }, select: photoSelect, orderBy: photoOrder })
+    res.json(photos.map(toPhoto))
+  } catch (error) {
+    handleError(res, error, error.status || 500)
+  }
+}
+
 const servePhoto = async (req, res) => {
   try {
     const photo = await prisma.caregiverPhoto.findUnique({
@@ -95,4 +118,4 @@ const servePhoto = async (req, res) => {
   }
 }
 
-module.exports = { MAX_PHOTOS, photosInclude, withPhotos, uploadPhoto, updateCaption, deletePhoto, servePhoto }
+module.exports = { MAX_PHOTOS, photoOrder, photosInclude, withPhotos, uploadPhoto, updateCaption, deletePhoto, reorderPhotos, servePhoto }

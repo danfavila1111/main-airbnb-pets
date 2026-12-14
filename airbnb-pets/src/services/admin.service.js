@@ -55,7 +55,7 @@ const listCaregivers = (status) => prisma.caregiverProfile.findMany({
   where: caregiverWhere[status],
   include: {
     user: { select: { id: true, fullName: true, avatarUrl: true, email: true, phone: true, isActive: true, createdAt: true } },
-    photos: { select: { id: true, caption: true }, orderBy: { createdAt: 'asc' } }
+    photos: { select: { id: true, caption: true }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }
   },
   // Pendientes: los más antiguos primero (llevan más tiempo esperando)
   orderBy: { createdAt: status === 'pending' ? 'asc' : 'desc' }
