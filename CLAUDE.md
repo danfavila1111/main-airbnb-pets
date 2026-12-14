@@ -46,5 +46,10 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - `POST /api/chatbot` con `{ message, history }`; el servidor no guarda la conversación (vive en `sessionStorage` del frontend y se borra en `logout`). Widget flotante `components/ChatbotWidget.jsx`, montado una vez en `App.jsx` (oculto en `/messages`).
 - Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
 
+## Marca y documentos
+- Manual de identidad corporativa (Claude Docs): https://claude.ai/artifact/NtoaT3XFWwmUuDeVaUgGfJ. Misión, valores, tono, logotipo (huella blanca en cuadrado violeta + "Airbn" en color de texto y "Pets" en violeta), paletas de los temas oscuro y claro, Inter, iconos Lucide, eslogan "Cuidado de confianza, a la vuelta de la esquina.". Si cambian los colores de `index.css`/`tailwind.config.js` o el selector de tema, actualizar también el manual.
+- PDF de mockups (capturas reales de la app en los dos temas, escritorio y móvil): `docs/mockups/`. Con backend, frontend y seed corriendo: `python docs/mockups/capture.py <carpeta>` (inicia sesión con las cuentas del seed; necesita `pip install playwright` y Chrome instalado) y luego `python docs/mockups/build.py <carpeta> <salida.pdf>`. El último se entregó en el Escritorio del usuario (`AirbnPets - Mockups de la plataforma.pdf`); el PDF no se commitea.
+- La terminal de Claude (Bash) no puede escribir fuera del repo ni de su carpeta temporal: generar ahí y copiar con PowerShell, y comprobar que el archivo existe.
+
 ## Pendiente
 Las etapas pedidas están completas. Descartado por el usuario: aviso por correo de mensajes sin leer.
