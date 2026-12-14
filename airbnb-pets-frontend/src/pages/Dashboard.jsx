@@ -71,6 +71,7 @@ const Dashboard = () => {
 
   const stats = useMemo(() => ({
     pending: bookings.filter(b => b.status === 'PENDING').length,
+    toPay: bookings.filter(b => b.status === 'CONFIRMED' && b.payment?.status !== 'APPROVED').length,
     upcoming: bookings.filter(b => ['CONFIRMED', 'ACTIVE'].includes(b.status)).length,
     completed: bookings.filter(b => b.status === 'COMPLETED').length,
     earnings: bookings
@@ -110,6 +111,12 @@ const Dashboard = () => {
           <Link to="/my-pets" className="mt-2 inline-flex items-center gap-1 font-semibold text-brand-300 hover:underline">
             Agregar mascota <ArrowRight className="h-3.5 w-3.5" />
           </Link>
+        </Alert>
+      )}
+      {!loading && isOwner && stats.toPay > 0 && (
+        <Alert tone="warning" className="mb-6">
+          Tienes {plural(stats.toPay, 'reserva confirmada', 'reservas confirmadas')} por pagar.{' '}
+          <Link to="/my-bookings?status=CONFIRMED" className="font-semibold text-amber-300 hover:underline">Pagar ahora</Link>
         </Alert>
       )}
       {!loading && !isOwner && stats.pending > 0 && (

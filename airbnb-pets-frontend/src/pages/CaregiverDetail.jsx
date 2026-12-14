@@ -171,7 +171,7 @@ const BookingPanel = ({ caregiver }) => {
           <Button type="submit" size="lg" fullWidth loading={loading} leftIcon={CalendarDays}>
             {loading ? 'Enviando solicitud...' : 'Solicitar reserva'}
           </Button>
-          <p className="text-center text-xs text-muted">No se cobra nada hasta que el cuidador confirme.</p>
+          <p className="text-center text-xs text-muted">No se cobra nada hasta que el cuidador confirme; luego pagas para asegurar la reserva.</p>
         </form>
       )}
     </Card>
@@ -317,7 +317,7 @@ const CaregiverDetail = () => {
             <BookingPanel caregiver={caregiver} />
             <div className="flex items-start gap-3 rounded-2xl border border-line p-4 text-xs text-muted">
               <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-400" />
-              Puedes cancelar sin costo mientras la reserva esté pendiente o confirmada.
+              Puedes cancelar sin costo mientras la reserva esté pendiente o confirmada; si ya pagaste, te reembolsamos todo.
             </div>
           </div>
         </div>

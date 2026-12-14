@@ -1,6 +1,8 @@
+const crypto = require('crypto')
 const prisma = require('../config/db')
 const { earliestStartDate } = require('../validations/booking.validation')
 const { SERVICE_CITY } = require('../config/location')
+const { TEST_CARDS, cardBrand } = require('../validations/payment.validation')
 
 const PLATFORM_FEE_PERCENT = 0.15
 const DAY_MS = 1000 * 60 * 60 * 24
@@ -18,8 +20,18 @@ const bookingInclude = {
   },
   review: {
     select: { id: true, rating: true, reviewerId: true }
+  },
+  payment: {
+    select: { status: true, amount: true, cardBrand: true, cardLast4: true, gatewayRef: true, paidAt: true, voidedAt: true }
   }
 }
+
+const isPaid = (booking) => booking.payment?.status === 'APPROVED'
+
+// Bloquea la fila de la reserva hasta el fin de la transacción: pagar y cancelar
+// no pueden cruzarse (p. ej. cobrar una reserva que se está cancelando)
+const lockBooking = (tx, bookingId) =>
+  tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId} FOR UPDATE`
 
 const createBooking = async ({ ownerId, caregiverId, petId, startDate, endDate }) => {
   if (ownerId === caregiverId) {
@@ -96,25 +108,36 @@ const createBooking = async ({ ownerId, caregiverId, petId, startDate, endDate }
   })
 }
 
-// Solicitudes que el cuidador no respondió antes de la fecha de inicio
-const expireStalePending = (where) => prisma.booking.updateMany({
-  where: {
-    ...where,
-    status: 'PENDING',
-    startDate: { lt: new Date(earliestStartDate()) }
-  },
-  data: {
-    status: 'CANCELLED',
-    cancellationReason: 'Expirada: el cuidador no respondió antes de la fecha de inicio'
-  }
-})
+// Reservas que vencieron sin avanzar al pasar la fecha de inicio:
+// solicitudes que el cuidador no respondió y reservas confirmadas que el dueño no pagó
+const expireStale = async (where) => {
+  const stale = { ...where, startDate: { lt: new Date(earliestStartDate()) } }
+  await prisma.booking.updateMany({
+    where: { ...stale, status: 'PENDING' },
+    data: {
+      status: 'CANCELLED',
+      cancellationReason: 'Expirada: el cuidador no respondió antes de la fecha de inicio'
+    }
+  })
+  await prisma.booking.updateMany({
+    where: {
+      ...stale,
+      status: 'CONFIRMED',
+      OR: [{ payment: { is: null } }, { payment: { status: { not: 'APPROVED' } } }]
+    },
+    data: {
+      status: 'CANCELLED',
+      cancellationReason: 'Expirada: el pago no se realizó antes de la fecha de inicio'
+    }
+  })
+}
 
 const getMyBookings = async (userId, role) => {
   const where = role === 'OWNER'
     ? { ownerId: userId }
     : { caregiverId: userId }
 
-  await expireStalePending(where)
+  await expireStale(where)
 
   return prisma.booking.findMany({
     where,
@@ -154,7 +177,8 @@ const confirmBooking = async (bookingId, caregiverId) => {
 // Busca la reserva y verifica que pertenezca al cuidador
 const findCaregiverBooking = async (bookingId, caregiverId) => {
   const booking = await prisma.booking.findUnique({
-    where: { id: bookingId }
+    where: { id: bookingId },
+    include: { payment: true }
   })
 
   if (!booking) {
@@ -180,6 +204,10 @@ const startBooking = async (bookingId, caregiverId) => {
     throw new Error('Podrás iniciar el cuidado a partir de la fecha de llegada')
   }
 
+  if (!isPaid(booking)) {
+    throw new Error('El dueño aún no ha pagado esta reserva')
+  }
+
   return prisma.booking.update({
     where: { id: bookingId },
     data: { status: 'ACTIVE' },
@@ -197,6 +225,10 @@ const completeBooking = async (bookingId, caregiverId) => {
     throw new Error('Solo se pueden finalizar reservas en curso')
   }
 
+  if (!isPaid(booking)) {
+    throw new Error('El dueño aún no ha pagado esta reserva')
+  }
+
   return prisma.booking.update({
     where: { id: bookingId },
     data: { status: 'COMPLETED' },
@@ -204,9 +236,12 @@ const completeBooking = async (bookingId, caregiverId) => {
   })
 }
 
-const cancelBooking = async (bookingId, userId, reason) => {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId }
+// Si la reserva estaba pagada, el pago se anula (reembolso simulado)
+const cancelBooking = (bookingId, userId, reason) => prisma.$transaction(async (tx) => {
+  await lockBooking(tx, bookingId)
+  const booking = await tx.booking.findUnique({
+    where: { id: bookingId },
+    include: { payment: true }
   })
 
   if (!booking) {
@@ -221,7 +256,14 @@ const cancelBooking = async (bookingId, userId, reason) => {
     throw new Error('Esta reserva no se puede cancelar')
   }
 
-  return prisma.booking.update({
+  if (isPaid(booking)) {
+    await tx.payment.update({
+      where: { bookingId },
+      data: { status: 'VOIDED', voidedAt: new Date() }
+    })
+  }
+
+  return tx.booking.update({
     where: { id: bookingId },
     data: {
       status: 'CANCELLED',
@@ -229,7 +271,62 @@ const cancelBooking = async (bookingId, userId, reason) => {
     },
     include: bookingInclude
   })
-}
+})
+
+// Pago de prueba (pasarela simulada): el dueño paga una reserva confirmada antes de la fecha de inicio.
+// TEST_CARDS.DECLINED simula un rechazo; cualquier otra tarjeta válida se aprueba.
+// Un rechazo también se guarda (el dueño puede reintentar). Devuelve { booking, approved }.
+const payBooking = (bookingId, ownerId, card) => prisma.$transaction(async (tx) => {
+  await lockBooking(tx, bookingId)
+  const booking = await tx.booking.findUnique({
+    where: { id: bookingId },
+    include: { payment: true }
+  })
+
+  if (!booking) {
+    throw new Error('Reserva no encontrada')
+  }
+
+  if (booking.ownerId !== ownerId) {
+    throw new Error('No tienes permiso para pagar esta reserva')
+  }
+
+  if (isPaid(booking)) {
+    throw new Error('Esta reserva ya está pagada')
+  }
+
+  if (booking.status !== 'CONFIRMED') {
+    throw new Error('Solo se pueden pagar reservas confirmadas por el cuidador')
+  }
+
+  if (booking.startDate.getTime() < earliestStartDate()) {
+    throw new Error('El plazo para pagar venció: la fecha de inicio ya pasó')
+  }
+
+  const approved = card.cardNumber !== TEST_CARDS.DECLINED
+  const data = {
+    amount: booking.totalPrice,
+    currency: 'COP',
+    gateway: 'simulado',
+    gatewayRef: `SIM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    status: approved ? 'APPROVED' : 'DECLINED',
+    cardBrand: cardBrand(card.cardNumber),
+    cardLast4: card.cardNumber.slice(-4),
+    paidAt: approved ? new Date() : null,
+    voidedAt: null
+  }
+
+  await tx.payment.upsert({
+    where: { bookingId },
+    create: { bookingId, ...data },
+    update: data
+  })
+
+  return {
+    approved,
+    booking: await tx.booking.findUnique({ where: { id: bookingId }, include: bookingInclude })
+  }
+})
 
 module.exports = {
   createBooking,
@@ -237,5 +334,6 @@ module.exports = {
   confirmBooking,
   startBooking,
   completeBooking,
-  cancelBooking
+  cancelBooking,
+  payBooking
 }

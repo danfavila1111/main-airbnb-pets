@@ -97,10 +97,13 @@ model Payment {
   bookingId  String        @unique @map("booking_id")
   amount     Float
   currency   String        @default("COP")
-  gateway    String        @default("wompi")
+  gateway    String        @default("simulado")
   gatewayRef String?       @map("gateway_ref")
   status     PaymentStatus @default(PENDING)
+  cardBrand  String?       @map("card_brand")
+  cardLast4  String?       @map("card_last4")
   paidAt     DateTime?     @map("paid_at")
+  voidedAt   DateTime?     @map("voided_at")
   createdAt  DateTime      @default(now()) @map("created_at")
 
   booking Booking @relation(fields: [bookingId], references: [id])

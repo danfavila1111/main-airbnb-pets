@@ -4,9 +4,11 @@ const {
   confirmBooking,
   startBooking,
   completeBooking,
-  cancelBooking
+  cancelBooking,
+  payBooking
 } = require('../services/booking.service')
 const { createBookingSchema, cancelBookingSchema } = require('../validations/booking.validation')
+const { payBookingSchema } = require('../validations/payment.validation')
 const { handleError } = require('../utils/errors')
 const { emitToParticipants } = require('../socket')
 
@@ -59,11 +61,30 @@ const cancelBookingController = async (req, res) => {
   }
 }
 
+// Pago simulado: un rechazo responde 402 con la reserva actualizada (queda registrado el intento)
+const payBookingController = async (req, res) => {
+  try {
+    const card = payBookingSchema.parse(req.body || {})
+    const { approved, booking } = await payBooking(req.params.id, req.user.id, card)
+    if (!approved) {
+      return res.status(402).json({
+        error: 'El banco rechazó la tarjeta (fondos insuficientes). Prueba con otra tarjeta.',
+        booking
+      })
+    }
+    notifyUpdate(booking)
+    res.json(booking)
+  } catch (error) {
+    handleError(res, error, 400)
+  }
+}
+
 module.exports = {
   createBookingController,
   getMyBookingsController,
   confirmBookingController: caregiverAction(confirmBooking),
   startBookingController: caregiverAction(startBooking),
   completeBookingController: caregiverAction(completeBooking),
-  cancelBookingController
+  cancelBookingController,
+  payBookingController
 }

@@ -156,6 +156,8 @@ const main = async () => {
       },
       // Pendiente a futuro: cuidador1 puede aceptar o rechazar
       { owner: c2, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Rocky', from: 7, to: 10, status: 'PENDING' },
+      // Confirmada sin pagar: cliente2 puede pagarla (tarjetas de prueba)
+      { owner: c2, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Rocky', from: 14, to: 17, status: 'CONFIRMED', unpaid: true },
       // En curso: cuidador2 puede "Finalizar cuidado"
       {
         owner: c2, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Copito', from: -2, to: 2, status: 'ACTIVE',
@@ -187,6 +189,21 @@ const main = async () => {
           createdAt: new Date(Math.min(Date.now() - DAY_MS, day(b.from).getTime() - 5 * DAY_MS)),
         },
       })
+      // Pagada con la tarjeta de prueba: confirmadas (salvo las marcadas unpaid), en curso y completadas
+      if (['CONFIRMED', 'ACTIVE', 'COMPLETED'].includes(b.status) && !b.unpaid) {
+        await prisma.payment.create({
+          data: {
+            bookingId: booking.id,
+            amount: totalPrice,
+            gateway: 'simulado',
+            gatewayRef: `SIM-SEED${String(booking.id).slice(0, 4).toUpperCase()}`,
+            status: 'APPROVED',
+            cardBrand: 'Visa',
+            cardLast4: '4242',
+            paidAt: new Date(Math.min(Date.now(), day(b.from).getTime() - DAY_MS)),
+          },
+        })
+      }
       if (b.review) {
         await prisma.review.create({
           data: { bookingId: booking.id, reviewerId: b.owner.id, reviewedId: b.caregiver.id, ...b.review },

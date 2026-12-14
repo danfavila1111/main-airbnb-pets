@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle } from 'lucide-react'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
+import PaymentModal from '../components/PaymentModal'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
@@ -56,15 +57,54 @@ const Lifecycle = ({ status }) => {
 }
 
 const hasStarted = (b) => new Date(b.startDate).getTime() <= Date.now()
+const isPaid = (b) => b.payment?.status === 'APPROVED'
 
-const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, busy }) => {
+// Estado del pago dentro de la tarjeta (solo cuando aporta información)
+const PaymentInfo = ({ booking: b, isOwner }) => {
+  const p = b.payment
+  if (b.status === 'CONFIRMED' && !isPaid(b)) {
+    const deadline = formatDate(b.startDate, { day: 'numeric', month: 'long' })
+    return (
+      <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-200">
+        <CreditCard className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <span>
+          {isOwner
+            ? <>El cuidador aceptó. <span className="font-semibold">Paga antes del {deadline}</span> o la reserva se cancelará.</>
+            : <>Esperando el pago del dueño (plazo: {deadline}). Podrás iniciar el cuidado cuando pague.</>}
+          {isOwner && p?.status === 'DECLINED' && <span className="block text-xs text-red-300">El último intento con {p.cardBrand} •••• {p.cardLast4} fue rechazado.</span>}
+        </span>
+      </p>
+    )
+  }
+  if (p?.status === 'APPROVED' && ['CONFIRMED', 'ACTIVE', 'COMPLETED'].includes(b.status)) {
+    return (
+      <p className="mt-3 flex flex-wrap items-center gap-x-1.5 text-xs text-emerald-300">
+        <Check className="h-3.5 w-3.5" />
+        {isOwner ? `Pagado con ${p.cardBrand} •••• ${p.cardLast4}` : 'Pago recibido'}
+        {p.paidAt && <span className="text-muted">· {formatDate(p.paidAt)} · Ref. {p.gatewayRef}</span>}
+      </p>
+    )
+  }
+  if (p?.status === 'VOIDED') {
+    return (
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-sky-300">
+        <Undo2 className="h-3.5 w-3.5" />
+        {isOwner ? `Pago reembolsado a tu ${p.cardBrand} •••• ${p.cardLast4}` : 'El pago fue reembolsado al dueño'}
+      </p>
+    )
+  }
+  return null
+}
+
+const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, busy }) => {
   const st = BOOKING_STATUS[b.status] || BOOKING_STATUS.PENDING
   const nights = nightsBetween(b.startDate, b.endDate)
   const other = isOwner ? b.caregiver : b.owner
   const canCancel = ['PENDING', 'CONFIRMED'].includes(b.status)
   const canConfirm = !isOwner && b.status === 'PENDING'
-  const canStart = !isOwner && b.status === 'CONFIRMED' && hasStarted(b)
-  const waitingStart = !isOwner && b.status === 'CONFIRMED' && !hasStarted(b)
+  const canPay = isOwner && b.status === 'CONFIRMED' && !isPaid(b)
+  const canStart = !isOwner && b.status === 'CONFIRMED' && hasStarted(b) && isPaid(b)
+  const waitingStart = !isOwner && b.status === 'CONFIRMED' && !hasStarted(b) && isPaid(b)
   const canComplete = !isOwner && b.status === 'ACTIVE'
   const canReview = isOwner && b.status === 'COMPLETED' && !b.review
   const showContact = ['CONFIRMED', 'ACTIVE'].includes(b.status) && other?.phone
@@ -126,6 +166,8 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
         </p>
       )}
 
+      <PaymentInfo booking={b} isOwner={isOwner} />
+
       <Lifecycle status={b.status} />
 
       {b.status === 'ACTIVE' && isOwner && (
@@ -138,6 +180,11 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
           <Button to={`/messages/${b.id}`} variant="secondary" size="sm" leftIcon={MessageCircle} className="sm:order-last sm:ml-auto">
             {['PENDING', 'CONFIRMED', 'ACTIVE'].includes(b.status) ? 'Mensajes' : 'Ver mensajes'}
           </Button>
+          {canPay && (
+            <Button size="sm" leftIcon={CreditCard} onClick={() => onPay(b)}>
+              Pagar {formatCOP(b.totalPrice)}
+            </Button>
+          )}
           {canConfirm && (
             <Button variant="success" size="sm" leftIcon={Check} loading={busy} onClick={() => onConfirm(b)}>
               Aceptar solicitud
@@ -192,6 +239,8 @@ const MyBookings = () => {
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelling, setCancelling] = useState(false)
+
+  const [payTarget, setPayTarget] = useState(null)
 
   const [reviewTarget, setReviewTarget] = useState(null)
   const [review, setReview] = useState({ rating: 0, comment: '' })
@@ -267,6 +316,12 @@ const MyBookings = () => {
     } finally {
       setCancelling(false)
     }
+  }
+
+  const handlePaid = (updated) => {
+    replaceBooking(updated)
+    setPayTarget(null)
+    toast.success(`¡Pago aprobado! La reserva de ${updated.pet?.name} está asegurada.`)
   }
 
   const openReview = (b) => {
@@ -360,6 +415,7 @@ const MyBookings = () => {
               onComplete={setCompleteTarget}
               onCancel={openCancel}
               onReview={openReview}
+              onPay={setPayTarget}
             />
           ))}
         </div>
@@ -386,7 +442,9 @@ const MyBookings = () => {
         title={isRejecting ? '¿Rechazar esta solicitud?' : '¿Cancelar esta reserva?'}
         description={isRejecting
           ? `Le avisaremos al dueño de ${cancelTarget?.pet?.name} que no puedes atenderlo en esas fechas.`
-          : 'Esta acción no se puede deshacer.'}
+          : isPaid(cancelTarget || {})
+            ? `Esta acción no se puede deshacer. Se reembolsarán ${formatCOP(cancelTarget.totalPrice)} al dueño.`
+            : 'Esta acción no se puede deshacer.'}
         confirmLabel={isRejecting ? 'Rechazar solicitud' : 'Cancelar reserva'}
       >
         <Textarea
@@ -399,6 +457,14 @@ const MyBookings = () => {
           maxLength={300}
         />
       </ConfirmDialog>
+
+      {/* Pago */}
+      <PaymentModal
+        booking={payTarget}
+        onClose={() => setPayTarget(null)}
+        onPaid={handlePaid}
+        onDeclined={replaceBooking}
+      />
 
       {/* Reseña */}
       <Modal
