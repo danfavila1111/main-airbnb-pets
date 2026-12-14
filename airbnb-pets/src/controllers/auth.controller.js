@@ -1,6 +1,7 @@
 const { register, login, publicUser } = require('../services/auth.service')
 const { refreshSession, revokeSession } = require('../services/session.service')
-const { registerSchema, loginSchema } = require('../validations/auth.validation')
+const { registerSchema, loginSchema, forgotPasswordSchema, resetTokenSchema, resetPasswordSchema } = require('../validations/auth.validation')
+const passwordReset = require('../services/passwordReset.service')
 const { handleError } = require('../utils/errors')
 const { setRefreshCookie, clearRefreshCookie, readRefreshCookie } = require('../utils/sessionCookie')
 
@@ -52,7 +53,43 @@ const logoutController = async (req, res) => {
   }
 }
 
+// Siempre la misma respuesta y al mismo ritmo, exista o no la cuenta: el trabajo
+// (buscar la cuenta, crear el enlace, enviar el correo) sigue después de responder
+const forgotPasswordController = async (req, res) => {
+  try {
+    const { email } = forgotPasswordSchema.parse(req.body || {})
+    passwordReset.requestReset(email).catch(err => console.error('[recuperar contraseña]', err.message))
+    res.json({ message: 'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña.' })
+  } catch (error) {
+    handleError(res, error)
+  }
+}
+
+// La página del enlace lo verifica al abrirse (para avisar si ya venció antes de escribir)
+const checkResetTokenController = async (req, res) => {
+  try {
+    const { token } = resetTokenSchema.parse(req.body || {})
+    res.json(await passwordReset.checkToken(token))
+  } catch (error) {
+    handleError(res, error, error.status || 500)
+  }
+}
+
+const resetPasswordController = async (req, res) => {
+  try {
+    const { token, password } = resetPasswordSchema.parse(req.body || {})
+    await passwordReset.resetPassword(token, password)
+    clearRefreshCookie(res)
+    res.json({ message: 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.' })
+  } catch (error) {
+    handleError(res, error, error.status || 500)
+  }
+}
+
 module.exports = {
+  forgotPasswordController,
+  checkResetTokenController,
+  resetPasswordController,
   registerController,
   loginController,
   refreshController,

@@ -16,6 +16,8 @@ const reviewRoutes = require('./routes/review.routes')
 const messageRoutes = require('./routes/message.routes')
 const chatbotRoutes = require('./routes/chatbot.routes')
 const adminRoutes = require('./routes/admin.routes')
+const devRoutes = require('./routes/dev.routes')
+const { usesOutbox } = require('./services/email.service')
 const statsRoutes = require('./routes/stats.routes')
 
 dotenv.config()
@@ -74,6 +76,10 @@ app.use('/api/messages', messageRoutes)
 app.use('/api/chatbot', chatbotLimiter, chatbotRoutes)
 app.use('/api/stats', statsRoutes)
 app.use('/api/admin', adminRoutes)
+// Buzón de correos de desarrollo: nunca en producción ni cuando hay SMTP real
+if (process.env.NODE_ENV !== 'production' && usesOutbox()) {
+  app.use('/api/dev', devRoutes)
+}
 
 httpServer.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`)

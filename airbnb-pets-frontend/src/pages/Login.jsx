@@ -15,7 +15,7 @@ const Login = () => {
   const toast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
-  const [form, setForm] = useState({ email: '', password: '' })
+  const [form, setForm] = useState({ email: location.state?.email || '', password: '' })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [notice, setNotice] = useState('')
@@ -105,6 +105,11 @@ const Login = () => {
           placeholder="Tu contraseña"
           autoComplete="current-password"
         />
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" state={{ email: form.email }} className="text-xs font-medium text-brand-300 hover:text-brand-200 hover:underline">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
 
         <Button type="submit" size="lg" fullWidth loading={loading} rightIcon={ArrowRight}>
           {loading ? 'Iniciando sesión...' : 'Iniciar sesión'}

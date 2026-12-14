@@ -23,6 +23,8 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Pagos de prueba (pasarela simulada, sin cobros reales): el dueño paga tras la confirmación (`POST /api/bookings/:id/pay`); sin pago no se puede iniciar el cuidado y la reserva vence al pasar la fecha de inicio; cancelar una pagada la anula (VOIDED). Tarjetas de prueba en `validations/payment.validation.js` ↔ `components/PaymentModal.jsx` (4242… aprueba, 4000 0000 0000 0002 rechaza). Solo se guardan marca y últimos 4 dígitos.
 - Administración (`/api/admin`, páginas `pages/admin/`): los perfiles de cuidador nuevos quedan en revisión (`isApproved: false`); el admin aprueba o rechaza con motivo (`rejectedAt`/`rejectionReason`) y editar un perfil rechazado lo devuelve a revisión. Desactivar una cuenta cierra sus sesiones y su socket. Inicio por rol: `homeFor()` en `constants/index.js`.
 - Foto de perfil: `PUT/DELETE /api/users/me/avatar` (cuerpo = la imagen, sin multipart; el tipo se valida por contenido) y `GET /api/users/:id/avatar` público. La imagen va en la tabla `user_avatars`; `users.avatarUrl` lleva `?v=` para el caché. Al mostrar un usuario, seleccionar `avatarUrl` junto a `fullName` y pasarlo a `<Avatar src>`.
+- Correos: `services/email.service.js` (`sendEmail`/`sendEmailInBackground` con plantilla común). Sin `SMTP_HOST` en `.env` no se envían: se guardan en `airbnb-pets/.outbox/` (ignorada por git) y se leen en `/dev/correos`. Para envío real: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+- Recuperar contraseña: `/forgot-password` → correo con enlace de un solo uso (30 min, en BD solo el hash) → `/reset-password?token=`. La respuesta no revela si la cuenta existe (el trabajo sigue después de responder). Cambiarla cierra todas las sesiones. Límite: 5 solicitudes por IP cada 15 min.
 - Ciclo de reserva, reseñas y chat: ver comentarios en `services/booking.service.js` y `services/message.service.js`, y en `src/socket.js` (eventos por sala `user:<id>`).
 - Frontend: reutilizar `components/ui` y los layouts; nada de `alert`/`confirm` (usar toasts y `ConfirmDialog`); cada página maneja los estados de carga, vacío y error.
 
@@ -39,4 +41,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
 
 ## Pendiente
-Las etapas planeadas están completas. Ideas siguientes: notificaciones por correo, recuperar contraseña, fotos de las mascotas.
+Siguiente: notificaciones por correo (reutilizar `email.service.js`) y luego fotos de las mascotas.

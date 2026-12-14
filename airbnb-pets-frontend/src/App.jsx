@@ -17,6 +17,9 @@ import MyBookings from './pages/MyBookings'
 import CaregiverProfile from './pages/CaregiverProfile'
 import Settings from './pages/Settings'
 import Messages from './pages/Messages'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
+import DevEmails from './pages/DevEmails'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -35,6 +38,10 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
             <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+            <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+            {/* Sin PublicRoute: el enlace del correo debe funcionar aunque haya una sesión abierta */}
+            <Route path="/reset-password" element={<ResetPassword />} />
+            {import.meta.env.DEV && <Route path="/dev/correos" element={<DevEmails />} />}
             <Route path="/caregivers" element={<Caregivers />} />
             <Route path="/caregivers/:id" element={<CaregiverDetail />} />
 

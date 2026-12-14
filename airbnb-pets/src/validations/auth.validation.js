@@ -45,8 +45,23 @@ const updateMeSchema = z.object({
   newPassword: passwordSchema.optional()
 })
 
+const forgotPasswordSchema = z.object({
+  email: emailSchema
+})
+
+const resetTokenSchema = z.object({
+  token: z.string({ error: 'Enlace inválido' }).min(20, 'Enlace inválido').max(200, 'Enlace inválido')
+})
+
+const resetPasswordSchema = resetTokenSchema.extend({
+  password: passwordSchema
+})
+
 module.exports = {
   passwordSchema,
+  forgotPasswordSchema,
+  resetTokenSchema,
+  resetPasswordSchema,
   registerSchema,
   loginSchema,
   updateMeSchema
