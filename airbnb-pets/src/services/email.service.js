@@ -4,13 +4,15 @@ const crypto = require('crypto')
 const nodemailer = require('nodemailer')
 
 // Envío de correos.
-// - Con SMTP_HOST configurado en .env se envían de verdad (SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM).
-// - Sin SMTP (desarrollo), cada correo se guarda como JSON en airbnb-pets/.outbox/ y se ve en
+// - Con SMTP_HOST y SMTP_PASS en .env se envían de verdad (SMTP_PORT, SMTP_USER, MAIL_FROM opcional).
+//   Probar la configuración: npm run email:test -- destino@correo.com
+// - Si falta alguno (desarrollo), cada correo se guarda como JSON en airbnb-pets/.outbox/ y se ve en
 //   el frontend en /dev/correos. Nunca sale nada del equipo.
 const OUTBOX_DIR = path.join(__dirname, '..', '..', '.outbox')
 const OUTBOX_LIMIT = 50
 
-const usesOutbox = () => !process.env.SMTP_HOST
+// Sin contraseña no se intenta enviar (así el .env puede tener SMTP_HOST con la clave aún vacía)
+const usesOutbox = () => !process.env.SMTP_HOST || !process.env.SMTP_PASS
 
 let transport = null
 const getTransport = () => {
@@ -19,7 +21,8 @@ const getTransport = () => {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT) || 587,
       secure: Number(process.env.SMTP_PORT) === 465,
-      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined
+      // Gmail muestra la contraseña de aplicación con espacios ("abcd efgh …"): se quitan
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS.replace(/s/g, '') }
     })
   }
   return transport
@@ -64,7 +67,7 @@ const sendEmail = async ({ to, subject, ...content }) => {
   const { html, text } = renderEmail(content)
   if (usesOutbox()) return saveToOutbox({ to, subject, html, text })
   await getTransport().sendMail({
-    from: process.env.MAIL_FROM || 'AirbnPets <no-reply@airbnpets.local>',
+    from: process.env.MAIL_FROM || `AirbnPets <${process.env.SMTP_USER}>`,
     to, subject, html, text
   })
 }
@@ -86,4 +89,4 @@ const listOutbox = async () => {
 
 const clearOutbox = () => fs.rm(OUTBOX_DIR, { recursive: true, force: true })
 
-module.exports = { sendEmail, sendEmailInBackground, usesOutbox, listOutbox, clearOutbox }
+module.exports = { getTransport, sendEmail, sendEmailInBackground, usesOutbox, listOutbox, clearOutbox }
