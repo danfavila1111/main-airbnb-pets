@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ExternalLink, MapPin, Save, Rocket, RefreshCw } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { useSocketEvent } from '../context/SocketContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
 import { createCaregiverProfile, updateCaregiverProfile } from '../services/caregivers.service'
-import { LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES } from '../constants'
+import { LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES, reviewStatus } from '../constants'
 import { formatCOP, getErrorMessage, getFieldErrors } from '../utils/format'
+
+const STATUS_BADGE = {
+  approved: { tone: 'success', label: 'Publicado' },
+  pending: { tone: 'warning', label: 'En revisión' },
+  rejected: { tone: 'danger', label: 'Rechazado' },
+}
 
 const EMPTY = { bio: '', locality: '', address: '', pricePerNight: '', maxPets: 1, acceptedPetTypes: [] }
 
@@ -76,6 +83,13 @@ const CaregiverProfile = () => {
 
   useEffect(() => { load() }, [])
 
+  // El administrador aprobó o rechazó el perfil: actualizar el estado sin tocar lo que se está editando
+  useSocketEvent('caregiver_review', () => {
+    getMe().then(me => me.caregiverProfile && setProfile(me.caregiverProfile)).catch(() => {})
+  })
+
+  const status = reviewStatus(profile)
+
   const errors = validateProfile(form)
   const errorFor = (field) => serverErrors[field] || (submitted ? errors[field] : null)
   const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initial), [form, initial])
@@ -119,7 +133,9 @@ const CaregiverProfile = () => {
       setForm(values)
       setInitial(values)
       setSubmitted(false)
-      toast.success(profile ? 'Perfil actualizado' : '¡Tu perfil ya está publicado! 🎉')
+      toast.success(!profile
+        ? '¡Perfil enviado! Un administrador lo revisará pronto.'
+        : status === 'rejected' ? 'Perfil enviado de nuevo a revisión' : 'Perfil actualizado')
     } catch (err) {
       setServerErrors(getFieldErrors(err))
       setServerError(getErrorMessage(err, 'No se pudo guardar el perfil'))
@@ -136,10 +152,22 @@ const CaregiverProfile = () => {
       <PageHeader
         title={profile ? 'Mi perfil de cuidador' : 'Crea tu perfil de cuidador'}
         description={profile ? 'Mantén tu información al día para atraer más dueños.' : 'Completa tu perfil para aparecer en las búsquedas y recibir solicitudes.'}
-        action={profile && (
+        action={status === 'approved' && (
           <Button to={`/caregivers/${profile.id}`} variant="secondary" leftIcon={ExternalLink}>Ver perfil público</Button>
         )}
       />
+
+      {!loading && status === 'pending' && (
+        <Alert tone="info" title="Tu perfil está en revisión" className="mb-6">
+          Un administrador lo revisará pronto. Mientras tanto no apareces en las búsquedas ni puedes recibir solicitudes.
+        </Alert>
+      )}
+      {!loading && status === 'rejected' && (
+        <Alert title="Tu perfil fue rechazado" className="mb-6">
+          <p><span className="font-semibold">Motivo:</span> {profile.rejectionReason}</p>
+          <p className="mt-1">Corrige tu perfil y guarda los cambios para enviarlo de nuevo a revisión.</p>
+        </Alert>
+      )}
 
       {loadError ? (
         <Alert title="Algo salió mal">
@@ -262,11 +290,11 @@ const CaregiverProfile = () => {
               <div className="mb-4 flex items-center justify-between">
                 <p className="text-sm font-semibold text-fg">Estado</p>
                 {profile
-                  ? <Badge tone={profile.isApproved ? 'success' : 'warning'} dot>{profile.isApproved ? 'Publicado' : 'En revisión'}</Badge>
+                  ? <Badge tone={STATUS_BADGE[status].tone} dot>{STATUS_BADGE[status].label}</Badge>
                   : <Badge>Sin publicar</Badge>}
               </div>
               <Button type="submit" size="lg" fullWidth loading={saving} disabled={profile && !isDirty} leftIcon={profile ? Save : Rocket}>
-                {saving ? 'Guardando...' : profile ? 'Guardar cambios' : 'Publicar mi perfil'}
+                {saving ? 'Guardando...' : !profile ? 'Enviar a revisión' : status === 'rejected' ? 'Enviar de nuevo a revisión' : 'Guardar cambios'}
               </Button>
               {profile && isDirty && !saving && (
                 <button type="button" onClick={() => { setForm(initial); setSubmitted(false); setServerErrors({}) }}

@@ -8,6 +8,7 @@ import DevQuickLogin from '../components/DevQuickLogin'
 import { Alert, Button, Input, PasswordInput } from '../components/ui'
 import { validateEmail, hasErrors } from '../utils/validators'
 import { firstName, getErrorMessage } from '../utils/format'
+import { homeFor } from '../constants'
 
 const Login = () => {
   const { login } = useAuth()
@@ -59,7 +60,7 @@ const Login = () => {
     try {
       const user = await login(email, password)
       toast.success(`¡Hola de nuevo, ${firstName(user.fullName)}!`)
-      navigate(location.state?.from || '/dashboard', { replace: true })
+      navigate(location.state?.from || homeFor(user.role), { replace: true })
     } catch (err) {
       setServerError(getErrorMessage(err, 'Correo o contraseña incorrectos'))
       setForm(f => ({ ...f, password: '' }))

@@ -60,4 +60,16 @@ const emitToParticipants = (booking, event, payload) => {
   io.to(userRoom(booking.ownerId)).to(userRoom(booking.caregiverId)).emit(event, payload)
 }
 
-module.exports = { setupSocket, emitToParticipants }
+// Evento para un solo usuario (p. ej. el resultado de la revisión de su perfil)
+const emitToUser = (userId, event, payload) => {
+  if (!io) return
+  io.to(userRoom(userId)).emit(event, payload)
+}
+
+// Corta las conexiones en tiempo real de un usuario (cuenta desactivada)
+const disconnectUser = (userId) => {
+  if (!io) return
+  io.in(userRoom(userId)).disconnectSockets(true)
+}
+
+module.exports = { setupSocket, emitToParticipants, emitToUser, disconnectUser }

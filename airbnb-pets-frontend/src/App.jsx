@@ -17,6 +17,11 @@ import MyBookings from './pages/MyBookings'
 import CaregiverProfile from './pages/CaregiverProfile'
 import Settings from './pages/Settings'
 import Messages from './pages/Messages'
+import AdminDashboard from './pages/admin/AdminDashboard'
+import AdminCaregivers from './pages/admin/AdminCaregivers'
+import AdminUsers from './pages/admin/AdminUsers'
+
+const MEMBER_ROLES = ['OWNER', 'CAREGIVER']
 
 function App() {
   return (
@@ -34,17 +39,24 @@ function App() {
             <Route path="/caregivers/:id" element={<CaregiverDetail />} />
 
             {/* Protegidas — cualquier rol autenticado */}
-            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/my-bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-            <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-            <Route path="/messages/:bookingId" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+
+            {/* Dueños y cuidadores */}
+            <Route path="/dashboard" element={<ProtectedRoute roles={MEMBER_ROLES}><Dashboard /></ProtectedRoute>} />
+            <Route path="/my-bookings" element={<ProtectedRoute roles={MEMBER_ROLES}><MyBookings /></ProtectedRoute>} />
+            <Route path="/messages" element={<ProtectedRoute roles={MEMBER_ROLES}><Messages /></ProtectedRoute>} />
+            <Route path="/messages/:bookingId" element={<ProtectedRoute roles={MEMBER_ROLES}><Messages /></ProtectedRoute>} />
 
             {/* Solo OWNER */}
             <Route path="/my-pets" element={<ProtectedRoute roles={['OWNER']}><MyPets /></ProtectedRoute>} />
 
             {/* Solo CAREGIVER */}
             <Route path="/caregiver-profile" element={<ProtectedRoute roles={['CAREGIVER']}><CaregiverProfile /></ProtectedRoute>} />
+
+            {/* Solo ADMIN */}
+            <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/admin/caregivers" element={<ProtectedRoute roles={['ADMIN']}><AdminCaregivers /></ProtectedRoute>} />
+            <Route path="/admin/users" element={<ProtectedRoute roles={['ADMIN']}><AdminUsers /></ProtectedRoute>} />
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />

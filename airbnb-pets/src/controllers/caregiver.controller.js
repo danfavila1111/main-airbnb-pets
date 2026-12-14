@@ -15,13 +15,13 @@ const createProfile = async (req, res) => {
       return res.status(400).json({ error: 'Ya tienes un perfil de cuidador' })
     }
 
-    // TODO: cuando exista el panel de administración, crear con isApproved: false
+    // Queda en revisión hasta que un administrador lo apruebe (ver admin.controller.js)
     const profile = await prisma.caregiverProfile.create({
       data: {
         ...data,
         city: SERVICE_CITY,
         userId: req.user.id,
-        isApproved: true
+        isApproved: false
       }
     })
 
@@ -43,9 +43,11 @@ const updateProfile = async (req, res) => {
       return res.status(404).json({ error: 'Aún no tienes un perfil de cuidador' })
     }
 
+    // Un perfil rechazado que se edita vuelve a quedar en revisión
+    const resubmit = existing.rejectedAt ? { rejectedAt: null, rejectionReason: null } : {}
     const profile = await prisma.caregiverProfile.update({
       where: { userId: req.user.id },
-      data: { ...data, city: SERVICE_CITY }
+      data: { ...data, city: SERVICE_CITY, ...resubmit }
     })
 
     res.json(profile)

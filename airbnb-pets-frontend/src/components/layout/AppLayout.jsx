@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle } from 'lucide-react'
+import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle, LayoutDashboard, ShieldCheck, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../context/SocketContext'
-import { ROLE_LABEL } from '../../constants'
+import { ROLE_LABEL, homeFor } from '../../constants'
 import { Avatar, Logo, ConfirmDialog } from '../ui'
 
-const navFor = (role) => [
+const ADMIN_NAV = [
+  { label: 'Resumen', icon: LayoutDashboard, to: '/admin' },
+  { label: 'Revisión de cuidadores', icon: ShieldCheck, to: '/admin/caregivers' },
+  { label: 'Usuarios', icon: Users, to: '/admin/users' },
+  { label: 'Buscar cuidadores', icon: Search, to: '/caregivers' },
+]
+
+const navFor = (role) => role === 'ADMIN' ? ADMIN_NAV : [
   { label: 'Inicio', icon: Home, to: '/dashboard' },
   { label: role === 'CAREGIVER' ? 'Solicitudes' : 'Mis reservas', icon: CalendarDays, to: '/my-bookings' },
   { label: 'Mensajes', icon: MessageCircle, to: '/messages', badgeKey: 'unread' },
@@ -47,7 +54,7 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5 border-b border-line">
-        <Logo to="/dashboard" />
+        <Logo to={homeFor(user?.role)} />
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
@@ -85,7 +92,7 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
 }
 
 const AppLayout = ({ children }) => {
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
   const { unreadCount } = useSocket()
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -108,7 +115,7 @@ const AppLayout = ({ children }) => {
 
       {/* Barra superior móvil */}
       <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface/90 backdrop-blur px-4">
-        <Logo to="/dashboard" />
+        <Logo to={homeFor(user?.role)} />
         <button
           onClick={() => setMobileOpen(true)}
           className="relative flex h-10 w-10 items-center justify-center rounded-lg text-soft hover:bg-white/5"

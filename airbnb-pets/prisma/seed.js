@@ -56,7 +56,17 @@ const CAREGIVERS = [
       city: 'Bogotá', locality: 'Kennedy', address: 'Castilla', pricePerNight: 45000, maxPets: 4, acceptedPetTypes: ['BIRD', 'RABBIT', 'OTHER'],
     },
   },
+  // En revisión: el administrador puede aprobarlo o rechazarlo (el seed lo deja pendiente cada vez)
+  {
+    email: 'cuidador4@prueba.com', fullName: 'Gloria Cuidadora', phone: '+573002220004', pending: true,
+    profile: {
+      bio: 'Estudiante de zootecnia. Me encantan los perros grandes y tengo un apartamento con balcón amplio cerca del parque Simón Bolívar.',
+      city: 'Bogotá', locality: 'Teusaquillo', address: 'Galerías', pricePerNight: 50000, maxPets: 1, acceptedPetTypes: ['DOG'],
+    },
+  },
 ]
+
+const ADMIN = { email: 'admin@prueba.com', fullName: 'Admin AirbnPets', phone: null }
 
 // Medianoche UTC de hoy + offset días (igual que las fechas que envía el frontend)
 const day = (offset) => {
@@ -113,12 +123,15 @@ const main = async () => {
   for (const c of CAREGIVERS) {
     const user = await upsertUser(c, 'CAREGIVER', passwordHash)
     caregivers[c.email] = user
+    const review = { isApproved: !c.pending, rejectedAt: null, rejectionReason: null }
     await prisma.caregiverProfile.upsert({
       where: { userId: user.id },
-      update: { ...c.profile, isApproved: true },
-      create: { ...c.profile, userId: user.id, isApproved: true },
+      update: { ...c.profile, ...review },
+      create: { ...c.profile, userId: user.id, ...review },
     })
   }
+
+  await upsertUser(ADMIN, 'ADMIN', passwordHash)
 
   // Reservas de ejemplo en cada estado del ciclo
   const ownerIds = Object.values(owners).map(u => u.id)
@@ -228,11 +241,13 @@ const main = async () => {
   }
 
   for (const cg of Object.values(caregivers)) await recomputeRating(cg.id)
+  // (cuidador4 no tiene reservas; su rating queda en 0)
 
   console.log('\nCuentas de prueba listas (contraseña para todas: ' + TEST_PASSWORD + ')')
   console.table([
     ...OWNERS.map(o => ({ correo: o.email, rol: 'Cliente (dueño)', nombre: o.fullName })),
-    ...CAREGIVERS.map(c => ({ correo: c.email, rol: 'Cuidador', nombre: c.fullName })),
+    ...CAREGIVERS.map(c => ({ correo: c.email, rol: c.pending ? 'Cuidador (en revisión)' : 'Cuidador', nombre: c.fullName })),
+    { correo: ADMIN.email, rol: 'Administrador', nombre: ADMIN.fullName },
   ])
 }
 

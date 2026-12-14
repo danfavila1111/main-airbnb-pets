@@ -10,6 +10,8 @@ const ACCOUNTS = [
   { email: 'cuidador1@prueba.com', label: 'Cuidador 1' },
   { email: 'cuidador2@prueba.com', label: 'Cuidador 2' },
   { email: 'cuidador3@prueba.com', label: 'Cuidador 3' },
+  { email: 'cuidador4@prueba.com', label: 'Cuidador 4 (en revisión)' },
+  { email: 'admin@prueba.com', label: 'Administrador' },
 ]
 
 const DevQuickLogin = ({ onPick, disabled }) => (
@@ -17,7 +19,7 @@ const DevQuickLogin = ({ onPick, disabled }) => (
     <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-amber-300">
       <FlaskConical className="h-4 w-4" /> Acceso rápido de prueba (solo en desarrollo)
     </p>
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {ACCOUNTS.map(a => (
         <button
           key={a.email}

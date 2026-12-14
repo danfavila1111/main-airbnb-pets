@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { FullPageSpinner } from './ui'
+import { homeFor } from '../constants'
 
 const ProtectedRoute = ({ children, roles }) => {
   const { isAuthenticated, user, loading } = useAuth()
@@ -14,19 +15,19 @@ const ProtectedRoute = ({ children, roles }) => {
   }
 
   if (roles && !roles.includes(user?.role)) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={homeFor(user?.role)} replace />
   }
 
   return children
 }
 
 export const PublicRoute = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, user, loading } = useAuth()
 
   if (loading) return <FullPageSpinner />
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={homeFor(user?.role)} replace />
   }
 
   return children

@@ -43,6 +43,8 @@ model CaregiverProfile {
   acceptedPetTypes String[] @map("accepted_pet_types")
   ratingAvg        Float    @default(0) @map("rating_avg")
   isApproved       Boolean  @default(false) @map("is_approved")
+  rejectedAt       DateTime? @map("rejected_at")
+  rejectionReason  String?  @map("rejection_reason")
   createdAt        DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id])

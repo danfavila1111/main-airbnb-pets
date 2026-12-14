@@ -25,6 +25,13 @@ export const BOOKING_STATUS = {
   CANCELLED: { label: 'Cancelada', tone: 'danger' },
 }
 
+// Estado de revisión de un perfil de cuidador por el administrador ('approved' | 'pending' | 'rejected')
+export const reviewStatus = (profile) =>
+  !profile ? null : profile.isApproved ? 'approved' : profile.rejectedAt ? 'rejected' : 'pending'
+
+// Página de inicio de cada rol (el administrador no usa el panel de dueños/cuidadores)
+export const homeFor = (role) => (role === 'ADMIN' ? '/admin' : '/dashboard')
+
 export const ROLE_LABEL = {
   OWNER: 'Dueño de mascotas',
   CAREGIVER: 'Cuidador',

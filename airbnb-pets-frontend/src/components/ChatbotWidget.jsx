@@ -106,8 +106,8 @@ const ChatbotWidget = () => {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  // En Mensajes el botón flotante taparía el de enviar
-  if (!user || pathname.startsWith('/messages')) return null
+  // En Mensajes el botón flotante taparía el de enviar. El asistente es para dueños y cuidadores.
+  if (!user || user.role === 'ADMIN' || pathname.startsWith('/messages')) return null
 
   const send = async (text) => {
     const content = text.trim()

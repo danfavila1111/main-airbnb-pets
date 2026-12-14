@@ -15,6 +15,7 @@ const bookingRoutes = require('./routes/booking.routes')
 const reviewRoutes = require('./routes/review.routes')
 const messageRoutes = require('./routes/message.routes')
 const chatbotRoutes = require('./routes/chatbot.routes')
+const adminRoutes = require('./routes/admin.routes')
 const statsRoutes = require('./routes/stats.routes')
 
 dotenv.config()
@@ -72,6 +73,7 @@ app.use('/api/reviews', reviewRoutes)
 app.use('/api/messages', messageRoutes)
 app.use('/api/chatbot', chatbotLimiter, chatbotRoutes)
 app.use('/api/stats', statsRoutes)
+app.use('/api/admin', adminRoutes)
 
 httpServer.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`)

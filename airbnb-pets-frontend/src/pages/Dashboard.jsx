@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Card, CardHeader, Skeleton } from '../components/
 import { getMyBookings } from '../services/bookings.service'
 import { getMyPets } from '../services/pets.service'
 import { getMe } from '../services/users.service'
-import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
+import { BOOKING_STATUS, SPECIES_MAP, reviewStatus } from '../constants'
 import { firstName, formatCOP, formatDate, getErrorMessage, plural } from '../utils/format'
 
 const greeting = () => {
@@ -105,6 +105,19 @@ const Dashboard = () => {
           </Link>
         </Alert>
       )}
+      {!loading && !isOwner && reviewStatus(profile) === 'pending' && (
+        <Alert tone="info" title="Tu perfil está en revisión" className="mb-6">
+          Un administrador lo revisará pronto. Cuando lo apruebe aparecerás en las búsquedas.
+        </Alert>
+      )}
+      {!loading && !isOwner && reviewStatus(profile) === 'rejected' && (
+        <Alert title="Tu perfil de cuidador fue rechazado" className="mb-6">
+          <p>Motivo: {profile.rejectionReason}</p>
+          <Link to="/caregiver-profile" className="mt-2 inline-flex items-center gap-1 font-semibold text-red-300 hover:underline">
+            Corregir y reenviar <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </Alert>
+      )}
       {!loading && isOwner && pets.length === 0 && (
         <Alert tone="info" title="Registra tu primera mascota" className="mb-6">
           <p>Necesitas al menos una mascota registrada para poder hacer reservas.</p>
@@ -189,7 +202,7 @@ const Dashboard = () => {
             <>
               <ActionCard to="/caregiver-profile" icon={Sparkles} title="Mi perfil de cuidador" desc={profile ? `${profile.locality || 'Sin localidad'} · ${formatCOP(profile.pricePerNight)}/noche` : 'Crea tu perfil público'} />
               <ActionCard to="/my-bookings" icon={CalendarDays} title="Solicitudes" desc="Confirma o rechaza reservas" />
-              {profile && <ActionCard to={`/caregivers/${profile.id}`} icon={Search} title="Ver mi perfil público" desc="Así te ven los dueños" />}
+              {profile?.isApproved && <ActionCard to={`/caregivers/${profile.id}`} icon={Search} title="Ver mi perfil público" desc="Así te ven los dueños" />}
             </>
           )}
           <ActionCard to="/settings" icon={Settings} title="Configuración" desc="Datos personales y seguridad" />

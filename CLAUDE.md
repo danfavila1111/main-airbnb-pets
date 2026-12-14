@@ -12,7 +12,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Backend: `npm run dev`, `npx prisma migrate deploy`, `npx prisma generate` (detener el servidor antes: Windows bloquea el .dll), `npm run seed [-- --reset]`.
 - Frontend: `npm run dev`. Para verificar: `./node_modules/.bin/vite build` (no `npx vite`, que baja Vite 8).
 - Migraciones: SQL a mano en `prisma/migrations/<ts>_<nombre>/`.
-- Cuentas del seed: `cliente{1,2,3}@prueba.com` y `cuidador{1,2,3}@prueba.com`, todas con contraseña `Prueba123@`. Para dos sesiones a la vez: `localhost:5173` y `127.0.0.1:5173`.
+- Cuentas del seed: `cliente{1,2,3}@prueba.com`, `cuidador{1,2,3}@prueba.com` (aprobados), `cuidador4@prueba.com` (en revisión) y `admin@prueba.com`, todas con contraseña `Prueba123@`. Las cuentas ADMIN solo se crean con el seed. Para dos sesiones a la vez: `localhost:5173` y `127.0.0.1:5173`.
 
 ## Reglas que no se ven a simple vista
 - Errores: usar `handleError` (`utils/errors.js`). Zod 4 usa `error.issues`. La respuesta `{ error, fields }` alimenta los errores por campo del frontend.
@@ -21,6 +21,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Sesión: access token de 15 min en `localStorage` + refresh token en cookie httpOnly (`/api/auth`, en BD solo el hash) con rotación y detección de reutilización (`services/session.service.js`). El frontend renueva solo (`services/api.js`: `getValidAccessToken`/`refreshAccessToken`; también el socket). Las peticiones fuera de `api` (axios/fetch directo) no se renuevan.
 - Fechas: se envían como `YYYY-MM-DD` (medianoche UTC); usar `earliestStartDate()` y formatear con `timeZone: 'UTC'`.
 - Pagos de prueba (pasarela simulada, sin cobros reales): el dueño paga tras la confirmación (`POST /api/bookings/:id/pay`); sin pago no se puede iniciar el cuidado y la reserva vence al pasar la fecha de inicio; cancelar una pagada la anula (VOIDED). Tarjetas de prueba en `validations/payment.validation.js` ↔ `components/PaymentModal.jsx` (4242… aprueba, 4000 0000 0000 0002 rechaza). Solo se guardan marca y últimos 4 dígitos.
+- Administración (`/api/admin`, páginas `pages/admin/`): los perfiles de cuidador nuevos quedan en revisión (`isApproved: false`); el admin aprueba o rechaza con motivo (`rejectedAt`/`rejectionReason`) y editar un perfil rechazado lo devuelve a revisión. Desactivar una cuenta cierra sus sesiones y su socket. Inicio por rol: `homeFor()` en `constants/index.js`.
 - Ciclo de reserva, reseñas y chat: ver comentarios en `services/booking.service.js` y `services/message.service.js`, y en `src/socket.js` (eventos por sala `user:<id>`).
 - Frontend: reutilizar `components/ui` y los layouts; nada de `alert`/`confirm` (usar toasts y `ConfirmDialog`); cada página maneja los estados de carga, vacío y error.
 
@@ -37,4 +38,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
 
 ## Pendiente
-Siguiente: panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
+Siguiente: subida de avatar (hoy la foto se guarda solo en `localStorage`).
