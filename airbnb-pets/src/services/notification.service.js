@@ -14,8 +14,8 @@ const loadBooking = (id) => prisma.booking.findUnique({
   where: { id },
   include: {
     pet: { select: { name: true } },
-    owner: { select: { fullName: true, email: true, isActive: true } },
-    caregiver: { select: { fullName: true, email: true, isActive: true } },
+    owner: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
+    caregiver: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
     payment: { select: { status: true, amount: true } }
   }
 })
@@ -111,7 +111,8 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
   if (!booking) return
   const { to, ...mail } = BOOKING_EMAILS[event](booking, extra)
   const recipient = booking[to]
-  if (!recipient?.isActive) return
+  // Sin correo confirmado no se envían avisos (la dirección podría ser de otra persona)
+  if (!recipient?.isActive || !recipient.isVerified) return
   await sendEmail({ to: recipient.email, ...mail })
 }
 
@@ -124,8 +125,8 @@ const notifyBooking = (event, bookingId, extra) => {
 // Resultado de la revisión del perfil de cuidador (panel de administración)
 const notifyCaregiverReview = (userId, { approved, reason }) => {
   (async () => {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true } })
-    if (!user?.isActive) return
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true, isVerified: true } })
+    if (!user?.isActive || !user.isVerified) return
     await sendEmail(approved
       ? {
           to: user.email,

@@ -9,12 +9,13 @@ const {
   payBookingController
 } = require('../controllers/booking.controller')
 const { authenticate, authorize } = require('../middlewares/auth.middleware')
+const { requireVerifiedEmail } = require('../services/emailVerification.service')
 
 const router = express.Router()
 
 // Ciclo de vida: PENDING -> CONFIRMED -> (pago del dueño) -> ACTIVE -> COMPLETED
 // (PENDING o CONFIRMED -> CANCELLED; si estaba pagada, el pago se anula)
-router.post('/', authenticate, authorize('OWNER'), createBookingController)
+router.post('/', authenticate, authorize('OWNER'), requireVerifiedEmail('hacer una reserva'), createBookingController)
 router.get('/', authenticate, getMyBookingsController)
 router.patch('/:id/confirm', authenticate, authorize('CAREGIVER'), confirmBookingController)
 router.patch('/:id/start', authenticate, authorize('CAREGIVER'), startBookingController)

@@ -5,6 +5,7 @@ const { findUserByEmail, publicUser } = require('../services/auth.service')
 const { handleError } = require('../utils/errors')
 const { createSession, revokeAllSessions } = require('../services/session.service')
 const { setRefreshCookie } = require('../utils/sessionCookie')
+const { sendVerificationEmail } = require('../services/emailVerification.service')
 
 const getMe = async (req, res) => {
   try {
@@ -62,13 +63,19 @@ const updateMe = async (req, res) => {
     const updateData = {}
     if (fullName) updateData.fullName = fullName
     if (phone !== undefined) updateData.phone = phone || null
-    if (changesEmail) updateData.email = email
+    // El correo nuevo hay que confirmarlo de nuevo
+    if (changesEmail) {
+      updateData.email = email
+      updateData.isVerified = false
+    }
     if (newPassword) updateData.passwordHash = await hashPassword(newPassword)
 
     const user = await prisma.user.update({
       where: { id: req.user.id },
       data: updateData
     })
+
+    if (changesEmail) await sendVerificationEmail(user)
 
     // Al cambiar la contraseña se cierran todas las sesiones y esta recibe una nueva
     // (su access token actual sigue vigente hasta vencer; luego se renueva con la cookie nueva)

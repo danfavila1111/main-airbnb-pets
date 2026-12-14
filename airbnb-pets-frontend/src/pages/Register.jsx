@@ -86,7 +86,7 @@ const Register = () => {
         password: form.password,
         role: form.role,
       })
-      toast.success(`¡Bienvenido a AirbnPets, ${firstName(user.fullName)}!`)
+      toast.success(`¡Bienvenido a AirbnPets, ${firstName(user.fullName)}! Te enviamos un correo para confirmar tu cuenta.`)
       navigate(user.role === 'CAREGIVER' ? '/caregiver-profile' : '/dashboard', { replace: true })
     } catch (err) {
       const message = getErrorMessage(err, 'No se pudo crear la cuenta')

@@ -69,8 +69,8 @@ export const AuthProvider = ({ children }) => {
         // Los datos guardados pueden estar desactualizados (nombre, foto…): traer los del servidor
         api.get('/users/me').then(({ data }) => {
           if (cancelled) return
-          const { id, fullName, email, phone, role, avatarUrl } = data
-          updateUser({ id, fullName, email, phone, role, avatarUrl })
+          const { id, fullName, email, phone, role, avatarUrl, isVerified } = data
+          updateUser({ id, fullName, email, phone, role, avatarUrl, isVerified })
           migrateLegacyAvatar(data).then(url => url && !cancelled && updateUser({ avatarUrl: url }))
         }).catch(() => {})
       } else {

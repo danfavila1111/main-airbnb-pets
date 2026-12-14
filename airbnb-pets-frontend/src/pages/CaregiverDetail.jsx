@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin, Users, CalendarDays, Star, ShieldCheck, PawPrint, CheckCircle2, LogIn } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import EmailVerificationBanner from '../components/EmailVerificationBanner'
 import { useToast } from '../context/ToastContext'
 import { AdaptiveLayout } from '../components/layout/PublicLayout'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Stars } from '../components/ui'
@@ -117,6 +118,16 @@ const BookingPanel = ({ caregiver }) => {
             : 'Solo las cuentas de dueños de mascotas pueden hacer reservas.'}
         </Alert>
         {caregiver.userId === user?.id && <Button to="/caregiver-profile" variant="secondary" fullWidth className="mt-4">Editar mi perfil</Button>}
+      </Card>
+    )
+  }
+
+  // Sin el correo confirmado el backend no deja reservar
+  if (user?.isVerified === false) {
+    return (
+      <Card>
+        {header}
+        <EmailVerificationBanner />
       </Card>
     )
   }

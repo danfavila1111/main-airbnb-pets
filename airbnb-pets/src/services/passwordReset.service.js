@@ -86,7 +86,7 @@ const resetPassword = async (token, password) => {
       throw error
     }
 
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash: await hashPassword(password) } })
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash: await hashPassword(password), isVerified: true } })
     await tx.passwordResetToken.deleteMany({ where: { userId: record.userId, usedAt: null } })
     return record.user
   })

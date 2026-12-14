@@ -176,11 +176,11 @@ const EmailSection = ({ me, onSaved }) => {
     setServerError('')
     try {
       const updated = await updateMe({ email: form.email.trim().toLowerCase(), currentPassword: form.currentPassword })
-      updateUser({ email: updated.email })
+      updateUser({ email: updated.email, isVerified: updated.isVerified })
       onSaved(updated)
       setForm({ email: '', currentPassword: '' })
       setSubmitted(false)
-      toast.success('Correo actualizado. Úsalo la próxima vez que inicies sesión.')
+      toast.success('Correo actualizado. Te enviamos un enlace para confirmarlo.')
     } catch (err) {
       setServerError(getErrorMessage(err, 'No se pudo actualizar el correo'))
       setForm(f => ({ ...f, currentPassword: '' }))

@@ -2,6 +2,7 @@ const { register, login, publicUser } = require('../services/auth.service')
 const { refreshSession, revokeSession } = require('../services/session.service')
 const { registerSchema, loginSchema, forgotPasswordSchema, resetTokenSchema, resetPasswordSchema } = require('../validations/auth.validation')
 const passwordReset = require('../services/passwordReset.service')
+const emailVerification = require('../services/emailVerification.service')
 const { handleError } = require('../utils/errors')
 const { setRefreshCookie, clearRefreshCookie, readRefreshCookie } = require('../utils/sessionCookie')
 
@@ -86,7 +87,29 @@ const resetPasswordController = async (req, res) => {
   }
 }
 
+// Abre el enlace del correo (no exige sesión: puede abrirse en otro navegador)
+const verifyEmailController = async (req, res) => {
+  try {
+    const { token } = resetTokenSchema.parse(req.body || {})
+    const user = await emailVerification.verifyEmail(token)
+    res.json({ message: '¡Tu correo quedó confirmado!', email: user.email })
+  } catch (error) {
+    handleError(res, error, error.status || 500)
+  }
+}
+
+const resendVerificationController = async (req, res) => {
+  try {
+    const { email } = await emailVerification.resendVerification(req.user.id)
+    res.json({ message: `Te enviamos un correo nuevo a ${email}.` })
+  } catch (error) {
+    handleError(res, error, error.status || 500)
+  }
+}
+
 module.exports = {
+  verifyEmailController,
+  resendVerificationController,
   forgotPasswordController,
   checkResetTokenController,
   resetPasswordController,

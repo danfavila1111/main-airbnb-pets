@@ -57,7 +57,10 @@ const expireSession = () => {
   window.location.replace('/login')
 }
 
-const isAuthRequest = (config) => config?.url?.startsWith('/auth/')
+// Rutas que no usan la sesión: no llevan token ni se renuevan si responden 401.
+// (/auth/resend-verification sí exige sesión, por eso no está aquí)
+const SESSIONLESS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email']
+const isAuthRequest = (config) => SESSIONLESS.some(path => config?.url?.startsWith(path))
 // Solo un 401 de /auth/refresh significa que la sesión terminó (un error de red no)
 const isSessionOver = (error) => error?.response?.status === 401
 

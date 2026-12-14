@@ -77,8 +77,8 @@ const day = (offset) => {
 const upsertUser = async ({ email, fullName, phone }, role, passwordHash) =>
   prisma.user.upsert({
     where: { email },
-    update: { fullName, phone, role, passwordHash, isActive: true },
-    create: { email, fullName, phone, role, passwordHash },
+    update: { fullName, phone, role, passwordHash, isActive: true, isVerified: true },
+    create: { email, fullName, phone, role, passwordHash, isVerified: true },
   })
 
 const upsertPet = async (ownerId, pet) => {

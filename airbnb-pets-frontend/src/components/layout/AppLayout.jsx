@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../context/SocketContext'
 import { ROLE_LABEL, homeFor } from '../../constants'
 import { Avatar, Logo, ConfirmDialog } from '../ui'
+import EmailVerificationBanner from '../EmailVerificationBanner'
 
 const ADMIN_NAV = [
   { label: 'Resumen', icon: LayoutDashboard, to: '/admin' },
@@ -147,6 +148,7 @@ const AppLayout = ({ children }) => {
         {/* pb-24: espacio para que el botón flotante del asistente no tape el final de la página
             (en Mensajes no se muestra y la página ocupa el alto exacto) */}
         <div className={`mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10 ${location.pathname.startsWith('/messages') ? '' : 'pb-24 sm:pb-24 lg:pb-24'}`}>
+          {!location.pathname.startsWith('/messages') && <EmailVerificationBanner />}
           {children}
         </div>
       </main>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, ExternalLink, MapPin, Save, Rocket, RefreshCw } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { useSocketEvent } from '../context/SocketContext'
+import { useAuth } from '../context/AuthContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
@@ -53,6 +54,7 @@ const toPayload = (f) => ({
 
 const CaregiverProfile = () => {
   const toast = useToast()
+  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [profile, setProfile] = useState(null)
@@ -293,7 +295,7 @@ const CaregiverProfile = () => {
                   ? <Badge tone={STATUS_BADGE[status].tone} dot>{STATUS_BADGE[status].label}</Badge>
                   : <Badge>Sin publicar</Badge>}
               </div>
-              <Button type="submit" size="lg" fullWidth loading={saving} disabled={profile && !isDirty} leftIcon={profile ? Save : Rocket}>
+              <Button type="submit" size="lg" fullWidth loading={saving} disabled={(profile && !isDirty) || (!profile && user?.isVerified === false)} leftIcon={profile ? Save : Rocket}>
                 {saving ? 'Guardando...' : !profile ? 'Enviar a revisión' : status === 'rejected' ? 'Enviar de nuevo a revisión' : 'Guardar cambios'}
               </Button>
               {profile && isDirty && !saving && (

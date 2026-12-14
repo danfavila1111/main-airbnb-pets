@@ -20,6 +20,7 @@ import Messages from './pages/Messages'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import DevEmails from './pages/DevEmails'
+import VerifyEmail from './pages/VerifyEmail'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -41,6 +42,7 @@ function App() {
             <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
             {/* Sin PublicRoute: el enlace del correo debe funcionar aunque haya una sesión abierta */}
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
             {import.meta.env.DEV && <Route path="/dev/correos" element={<DevEmails />} />}
             <Route path="/caregivers" element={<Caregivers />} />
             <Route path="/caregivers/:id" element={<CaregiverDetail />} />

@@ -7,11 +7,11 @@ const resolveUser = async (token) => {
   const payload = verifyAccessToken(token)
   const user = await prisma.user.findUnique({
     where: { id: payload.id },
-    select: { id: true, role: true, isActive: true }
+    select: { id: true, role: true, isActive: true, isVerified: true }
   })
   if (!user || !user.isActive) return null
   // El rol se toma de la BD por si cambió después de emitir el token
-  return { id: user.id, role: user.role }
+  return { id: user.id, role: user.role, isVerified: user.isVerified }
 }
 
 const authenticate = async (req, res, next) => {

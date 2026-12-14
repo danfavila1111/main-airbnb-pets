@@ -2,8 +2,10 @@ const express = require('express')
 const rateLimit = require('express-rate-limit')
 const {
   registerController, loginController, refreshController, logoutController,
-  forgotPasswordController, checkResetTokenController, resetPasswordController
+  forgotPasswordController, checkResetTokenController, resetPasswordController,
+  verifyEmailController, resendVerificationController
 } = require('../controllers/auth.controller')
+const { authenticate } = require('../middlewares/auth.middleware')
 
 // Pedir enlaces de recuperación: pocos por IP (envía correos)
 const forgotLimiter = rateLimit({
@@ -21,5 +23,7 @@ router.post('/logout', logoutController)
 router.post('/forgot-password', forgotLimiter, forgotPasswordController)
 router.post('/reset-password/check', checkResetTokenController)
 router.post('/reset-password', resetPasswordController)
+router.post('/verify-email', verifyEmailController)
+router.post('/resend-verification', authenticate, resendVerificationController)
 
 module.exports = router

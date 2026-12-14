@@ -1,6 +1,7 @@
 const prisma = require('../config/db')
 const { hashPassword, comparePassword } = require('../utils/hash')
 const { createSession } = require('./session.service')
+const { sendVerificationEmail } = require('./emailVerification.service')
 
 // Los correos se guardan en minúscula, pero cuentas antiguas pueden tener mayúsculas
 const findUserByEmail = (email) => prisma.user.findFirst({
@@ -13,7 +14,8 @@ const publicUser = (user) => ({
   email: user.email,
   phone: user.phone,
   avatarUrl: user.avatarUrl,
-  role: user.role
+  role: user.role,
+  isVerified: user.isVerified
 })
 
 // Ver services/session.service.js (el controlador pone el refresh token en una cookie)
@@ -38,6 +40,8 @@ const register = async ({ fullName, email, password, phone, role }) => {
     }
   })
 
+  // La cuenta queda sin verificar hasta que abra el enlace del correo
+  await sendVerificationEmail(user)
   return issueSession(user)
 }
 
