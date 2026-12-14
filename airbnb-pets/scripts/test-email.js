@@ -1,12 +1,13 @@
 // Envía un correo de prueba para comprobar la configuración SMTP del .env
 // Uso: npm run email:test -- destino@correo.com
-require('dotenv').config({ quiet: true })
+// El .env se busca junto al backend, aunque el comando se ejecute desde otra carpeta
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env'), quiet: true })
 const { getTransport, sendEmail, usesOutbox } = require('../src/services/email.service')
 
 const to = process.argv[2]
 
 const main = async () => {
-  if (!to || !/^[^@s]+@[^@s]+.[^@s]+$/.test(to)) {
+  if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
     console.log('Uso: npm run email:test -- destino@correo.com')
     process.exit(1)
   }

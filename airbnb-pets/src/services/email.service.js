@@ -22,7 +22,7 @@ const getTransport = () => {
       port: Number(process.env.SMTP_PORT) || 587,
       secure: Number(process.env.SMTP_PORT) === 465,
       // Gmail muestra la contraseña de aplicación con espacios ("abcd efgh …"): se quitan
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS.replace(/s/g, '') }
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS.replace(/\s/g, '') }
     })
   }
   return transport
