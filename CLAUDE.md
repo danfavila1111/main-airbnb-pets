@@ -46,4 +46,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
 
 ## Pendiente
-Las etapas pedidas están completas. Ideas: aviso de mensajes sin leer por correo; reordenar las fotos de la galería.
+Las etapas pedidas están completas. Idea pendiente de decidir: reordenar las fotos de la galería. Descartado por el usuario: aviso por correo de mensajes sin leer.
