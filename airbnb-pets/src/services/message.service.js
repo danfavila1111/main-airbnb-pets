@@ -26,7 +26,7 @@ const listConversations = async (userId) => {
   const bookings = await prisma.booking.findMany({
     where: { OR: [{ ownerId: userId }, { caregiverId: userId }] },
     include: {
-      pet: { select: { name: true, species: true } },
+      pet: { select: { name: true, species: true, photoUrl: true } },
       owner: { select: { id: true, fullName: true, avatarUrl: true } },
       caregiver: { select: { id: true, fullName: true, avatarUrl: true } },
       messages: { orderBy: { sentAt: 'desc' }, take: 1, include: messageInclude }

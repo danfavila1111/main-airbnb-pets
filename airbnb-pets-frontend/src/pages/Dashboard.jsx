@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom'
 import { CalendarDays, Clock, CheckCircle2, PawPrint, Search, Sparkles, ArrowRight, Settings, Wallet, ChevronRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
-import { Alert, Badge, Button, Card, CardHeader, Skeleton } from '../components/ui'
+import { Alert, Badge, Button, Card, CardHeader, PetAvatar, Skeleton } from '../components/ui'
 import { getMyBookings } from '../services/bookings.service'
 import { getMyPets } from '../services/pets.service'
 import { getMe } from '../services/users.service'
-import { BOOKING_STATUS, SPECIES_MAP, reviewStatus } from '../constants'
+import { BOOKING_STATUS, reviewStatus } from '../constants'
 import { firstName, formatCOP, formatDate, getErrorMessage, plural } from '../utils/format'
 
 const greeting = () => {
@@ -171,9 +171,7 @@ const Dashboard = () => {
                 return (
                   <li key={b.id}>
                     <Link to="/my-bookings" className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition hover:bg-white/[0.03]">
-                      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-surface text-xl">
-                        {SPECIES_MAP[b.pet?.species]?.emoji || '🐾'}
-                      </span>
+                      <PetAvatar pet={b.pet} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-fg">
                           {b.pet?.name} <span className="font-normal text-muted">· {isOwner ? b.caregiver?.fullName : b.owner?.fullName}</span>

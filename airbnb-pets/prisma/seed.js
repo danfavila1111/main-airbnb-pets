@@ -145,6 +145,8 @@ const main = async () => {
     const ids = (await prisma.user.findMany({ where: seedUsers, select: { id: true } })).map(u => u.id)
     await prisma.userAvatar.deleteMany({ where: { userId: { in: ids } } })
     await prisma.user.updateMany({ where: seedUsers, data: { avatarUrl: null } })
+    await prisma.petPhoto.deleteMany({ where: { pet: { ownerId: { in: ids } } } })
+    await prisma.pet.updateMany({ where: { ownerId: { in: ids } }, data: { photoUrl: null } })
   }
 
   if (await prisma.booking.count({ where: seedBookings }) === 0) {

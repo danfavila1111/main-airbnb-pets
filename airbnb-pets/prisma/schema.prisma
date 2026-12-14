@@ -70,6 +70,7 @@ model Pet {
 
   owner    User      @relation(fields: [ownerId], references: [id])
   bookings Booking[]
+  photo    PetPhoto?
 
   @@map("pets")
 }
@@ -213,4 +214,16 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+// Foto de la mascota (ver migración pet_photos)
+model PetPhoto {
+  petId     String   @id @map("pet_id")
+  data      Bytes
+  mimeType  String   @map("mime_type")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@map("pet_photos")
 }

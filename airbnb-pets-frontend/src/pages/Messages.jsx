@@ -47,8 +47,10 @@ const ConversationItem = ({ c, active, myId }) => {
     >
       <div className="relative">
         <Avatar name={c.otherUser?.fullName} src={c.otherUser?.avatarUrl} size="md" />
-        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-card text-[11px]">
-          {SPECIES_MAP[c.pet?.species]?.emoji}
+        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center overflow-hidden rounded-full border-2 border-surface bg-card text-[11px]" title={c.pet?.name}>
+          {c.pet?.photoUrl
+            ? <img src={c.pet.photoUrl} alt="" className="h-full w-full object-cover" />
+            : SPECIES_MAP[c.pet?.species]?.emoji}
         </span>
       </div>
       <div className="min-w-0 flex-1">

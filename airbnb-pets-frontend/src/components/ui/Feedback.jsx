@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, Star } from 'lucide-react'
 import { initials } from '../../utils/format'
+import { SPECIES_MAP } from '../../constants'
 
 export const Card = ({ as: Tag = 'div', className = '', padded = true, children, ...props }) => (
   <Tag className={`rounded-2xl border border-line bg-card ${padded ? 'p-5 sm:p-6' : ''} ${className}`} {...props}>
@@ -83,6 +84,25 @@ export const Avatar = ({ name, src, size = 'md', className = '' }) => {
     <div className={`${AVATAR_SIZES[size]} flex flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white ${className}`}>
       {initials(name)}
     </div>
+  )
+}
+
+const PET_SIZES = {
+  sm: 'h-10 w-10 rounded-xl text-xl',
+  md: 'h-14 w-14 rounded-2xl text-3xl',
+  lg: 'h-20 w-20 rounded-2xl text-4xl',
+}
+
+// Foto de la mascota; sin foto (o si no carga), el emoji de su especie
+export const PetAvatar = ({ pet, size = 'md', className = '' }) => {
+  const [failedSrc, setFailedSrc] = useState(null)
+  const src = pet?.photoUrl
+  return src && failedSrc !== src ? (
+    <img src={src} alt={pet.name} onError={() => setFailedSrc(src)} className={`${PET_SIZES[size]} flex-shrink-0 object-cover ${className}`} />
+  ) : (
+    <span className={`${PET_SIZES[size]} flex flex-shrink-0 items-center justify-center bg-surface ${className}`} aria-hidden="true">
+      {SPECIES_MAP[pet?.species]?.emoji || '🐾'}
+    </span>
   )
 }
 

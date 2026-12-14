@@ -6,10 +6,10 @@ import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import PaymentModal from '../components/PaymentModal'
-import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
+import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
-import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
+import { BOOKING_STATUS } from '../constants'
 import { formatCOP, formatDate, getErrorMessage, locationLabel, nightsBetween, plural } from '../utils/format'
 
 const TABS = [
@@ -112,9 +112,7 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
   return (
     <Card className="transition hover:border-line-strong">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-surface text-3xl">
-          {SPECIES_MAP[b.pet?.species]?.emoji || '🐾'}
-        </span>
+        <PetAvatar pet={b.pet} />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

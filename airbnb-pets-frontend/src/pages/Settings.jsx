@@ -9,6 +9,7 @@ import { getMe, updateMe } from '../services/users.service'
 import { ROLE_LABEL } from '../constants'
 import { validateConfirm, validateEmail, validateFullName, validatePassword, validatePhone } from '../utils/validators'
 import { getErrorMessage, memberSince } from '../utils/format'
+import { IMAGE_ACCEPT, checkImageFile, resizeImage } from '../utils/image'
 
 const TABS = [
   { id: 'perfil', label: 'Foto de perfil', icon: ImageIcon },
@@ -16,32 +17,6 @@ const TABS = [
   { id: 'email', label: 'Correo electrónico', icon: Mail },
   { id: 'password', label: 'Contraseña', icon: Lock },
 ]
-
-const MAX_AVATAR_MB = 2
-
-// Recorta al centro y reduce a 256 px (JPEG): la foto se sube ya liviana
-const resizeImage = (file, size = 256) => new Promise((resolve, reject) => {
-  const reader = new FileReader()
-  reader.onerror = () => reject(new Error('No se pudo leer la imagen'))
-  reader.onload = () => {
-    const img = new Image()
-    img.onerror = () => reject(new Error('El archivo no es una imagen válida'))
-    img.onload = () => {
-      const scale = Math.min(1, size / Math.min(img.width, img.height))
-      const w = Math.round(img.width * scale)
-      const h = Math.round(img.height * scale)
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.min(w, size)
-      canvas.height = Math.min(h, size)
-      const ctx = canvas.getContext('2d')
-      // Recorte centrado
-      ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo procesar la imagen')), 'image/jpeg', 0.85)
-    }
-    img.src = reader.result
-  }
-  reader.readAsDataURL(file)
-})
 
 const stripPrefix = (phone) => (phone || '').replace(/^\+57/, '')
 
@@ -56,8 +31,8 @@ const AvatarSection = ({ me }) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { toast.error('Selecciona una imagen JPG, PNG o WEBP'); return }
-    if (file.size > MAX_AVATAR_MB * 1024 * 1024) { toast.error(`La imagen debe pesar menos de ${MAX_AVATAR_MB} MB`); return }
+    const invalid = checkImageFile(file)
+    if (invalid) { toast.error(invalid); return }
     setProcessing(true)
     try {
       await uploadAvatar(await resizeImage(file))
@@ -99,10 +74,10 @@ const AvatarSection = ({ me }) => {
         <div>
           <p className="font-semibold text-fg">{me.fullName}</p>
           <p className="text-sm text-muted">{ROLE_LABEL[me.role]} · Miembro desde {memberSince(me.createdAt)}</p>
-          <p className="mt-1 text-xs text-muted">JPG, PNG o WEBP · Máx. {MAX_AVATAR_MB} MB</p>
+          <p className="mt-1 text-xs text-muted">JPG, PNG o WEBP · Se recorta en cuadrado</p>
         </div>
       </div>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFile} />
+      <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} className="hidden" onChange={handleFile} />
       <div className="mt-6 flex flex-wrap gap-3">
         <Button leftIcon={Camera} loading={processing} disabled={removing} onClick={() => fileRef.current?.click()}>
           {avatar ? 'Cambiar foto' : 'Subir foto'}
