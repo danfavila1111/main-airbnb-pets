@@ -17,7 +17,9 @@ const handleError = (res, error, fallbackStatus = 500) => {
   if (error?.name === 'ZodError') {
     return res.status(400).json(formatZodError(error))
   }
-  if (fallbackStatus >= 500) {
+  // Errores de Prisma (BD caída, consulta inválida…): nunca son culpa del cliente
+  // y su mensaje expone rutas y código del servidor
+  if (fallbackStatus >= 500 || error?.name?.startsWith('Prisma')) {
     console.error(error)
     return res.status(500).json({ error: 'Error interno del servidor' })
   }
