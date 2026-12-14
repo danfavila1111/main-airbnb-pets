@@ -48,6 +48,13 @@ const authLimiter = rateLimit({
   message: { error: 'Demasiados intentos fallidos, intenta de nuevo en 15 minutos' }
 })
 
+// Cada consulta al chatbot llama a Groq (cuota limitada)
+const chatbotLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  message: { error: 'Estás enviando mensajes muy rápido al asistente; espera un momento' }
+})
+
 app.use(express.json({ limit: '100kb' }))
 
 // Rutas
@@ -61,7 +68,7 @@ app.use('/api/caregivers', caregiverRoutes)
 app.use('/api/bookings', bookingRoutes)
 app.use('/api/reviews', reviewRoutes)
 app.use('/api/messages', messageRoutes)
-app.use('/api/chatbot', chatbotRoutes)
+app.use('/api/chatbot', chatbotLimiter, chatbotRoutes)
 app.use('/api/stats', statsRoutes)
 
 httpServer.listen(PORT, () => {

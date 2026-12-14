@@ -66,6 +66,7 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
+    sessionStorage.removeItem('chatbot') // conversación con el asistente (ChatbotWidget)
     setUser(null)
     setAvatarState(null)
     navigate('/login', { replace: true })

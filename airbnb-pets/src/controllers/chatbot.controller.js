@@ -1,22 +1,16 @@
 const { getChatbotResponse } = require('../services/chatbot.service')
+const { chatbotSchema } = require('../validations/chatbot.validation')
+const { handleError } = require('../utils/errors')
 
 const chatbotController = async (req, res) => {
   try {
-    const { message, context } = req.body
-
-    if (!message) {
-      return res.status(400).json({ error: 'El mensaje es requerido' })
-    }
-
-    const response = await getChatbotResponse(message, context || {})
-
-    res.json({
-      message: response,
-      from: 'AirBnb Pets Bot'
-    })
+    const { message, history } = chatbotSchema.parse(req.body ?? {})
+    const reply = await getChatbotResponse({ message, history, user: req.user })
+    res.json({ message: reply })
   } catch (error) {
-    console.error('Error chatbot:', error.message)
-    res.status(500).json({ error: 'Error al procesar tu mensaje', detail: error.message })
+    // 503 lleva un mensaje pensado para el usuario (handleError ocultaría el de un 5xx)
+    if (error.status === 503) return res.status(503).json({ error: error.message })
+    handleError(res, error)
   }
 }
 

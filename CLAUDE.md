@@ -30,5 +30,9 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Limpiar los datos de prueba (`npm run seed -- --reset`).
 - Actualizar este archivo si una etapa cambia algo de lo que dice.
 
+## Chatbot
+- `POST /api/chatbot` con `{ message, history }`; el servidor no guarda la conversación (vive en `sessionStorage` del frontend y se borra en `logout`). Widget flotante `components/ChatbotWidget.jsx`, montado una vez en `App.jsx` (oculto en `/messages`).
+- Groq retira modelos: si deja de responder, revisar el modelo (`GROQ_MODEL` en `.env`, por defecto `openai/gpt-oss-20b`). El prompt describe la app: actualizarlo en `services/chatbot.service.js` si cambia el flujo de reservas.
+
 ## Pendiente
-Siguiente: interfaz del chatbot (`POST /api/chatbot`, Groq; la clave en `airbnb-pets/.env` ya fue rotada y funciona). Luego: pagos de prueba (tabla `payments`), refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.
+Siguiente: pagos de prueba (tabla `payments`), refresh token y logout, panel de administración (hoy se aprueba automáticamente; hay un TODO en `caregiver.controller.js`) y subida de avatar.

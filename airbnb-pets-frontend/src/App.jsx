@@ -4,6 +4,7 @@ import { ToastProvider } from './context/ToastContext'
 import { SocketProvider } from './context/SocketContext'
 import ProtectedRoute, { PublicRoute } from './components/ProtectedRoute'
 import ScrollToTop from './components/ScrollToTop'
+import ChatbotWidget from './components/ChatbotWidget'
 
 import Home from './pages/Home'
 import Login from './pages/Login'
@@ -48,6 +49,7 @@ function App() {
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <ChatbotWidget />
           </SocketProvider>
         </AuthProvider>
       </ToastProvider>
