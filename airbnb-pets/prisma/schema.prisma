@@ -31,6 +31,8 @@ model User {
   avatar           UserAvatar?
   passwordResets   PasswordResetToken[]
   emailVerifications EmailVerificationToken[]
+  reportsMade      Report[] @relation("ReportsMade")
+  reportsReceived  Report[] @relation("ReportsReceived")
 
   @@map("users")
 }
@@ -114,6 +116,7 @@ model Booking {
   payment   Payment?
   review    Review?
   messages  Message[]
+  reports   Report[]
 
   @@map("bookings")
 }
@@ -301,4 +304,43 @@ enum CaregiverDocumentType {
   SELFIE
   BACKGROUND_CHECK
   CERTIFICATE
+}
+
+// Reportes de un dueño sobre el cuidador de una de sus reservas (services/report.service.js).
+// El cuidador no los ve; el administrador los resuelve o descarta con una respuesta para el dueño.
+model Report {
+  id           String       @id @default(uuid())
+  bookingId    String       @map("booking_id")
+  reporterId   String       @map("reporter_id")
+  reportedId   String       @map("reported_id")
+  reason       ReportReason
+  description  String
+  status       ReportStatus @default(OPEN)
+  resolution   String?
+  resolvedAt   DateTime?    @map("resolved_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reporter User    @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported User    @relation("ReportsReceived", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, reporterId])
+  @@index([reportedId])
+  @@index([status])
+  @@map("reports")
+}
+
+enum ReportReason {
+  MISTREATMENT
+  NO_SHOW
+  SAFETY
+  MISCONDUCT
+  OUTSIDE_PAYMENT
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
 }

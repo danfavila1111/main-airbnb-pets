@@ -181,6 +181,11 @@ const main = async () => {
     const plan = [
       // Completada sin reseña: cliente1 puede calificar a cuidador1
       { owner: c1, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Luna', from: -20, to: -16, status: 'COMPLETED' },
+      // Completada con un reporte abierto: aparece en Reportes del panel de administración
+      {
+        owner: c2, caregiver: cg1, cgEmail: 'cuidador1@prueba.com', pet: 'Rocky', from: -12, to: -9, status: 'COMPLETED',
+        report: { reason: 'MISCONDUCT', description: 'Cuando fui a recoger a Rocky llegó dos horas tarde y no contestaba los mensajes. Además Rocky volvió con la pata lastimada y no me avisó.' },
+      },
       // Completada con reseña: aparece en el perfil de cuidador2
       { owner: c1, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Luna', from: -40, to: -35, status: 'COMPLETED', review: { rating: 5, comment: 'Elena cuidó a Luna como si fuera suya. Nos mandaba fotos todos los días.' } },
       // Confirmada que empieza hoy: cuidador1 puede "Iniciar cuidado"
@@ -243,6 +248,11 @@ const main = async () => {
             cardLast4: '4242',
             paidAt: new Date(Math.min(Date.now(), day(b.from).getTime() - DAY_MS)),
           },
+        })
+      }
+      if (b.report) {
+        await prisma.report.create({
+          data: { bookingId: booking.id, reporterId: b.owner.id, reportedId: b.caregiver.id, ...b.report },
         })
       }
       if (b.review) {

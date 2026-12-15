@@ -211,4 +211,66 @@ const notifyAdminsNewApplication = (profileId, { resubmitted } = {}) => {
   })().catch(err => console.error('[aviso nueva solicitud] no se pudo enviar:', err.message))
 }
 
-module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication }
+// Mismos textos que el frontend (constants/index.js: REPORT_REASONS)
+const REPORT_REASON_LABEL = {
+  MISTREATMENT: 'Maltrato o descuido de la mascota',
+  NO_SHOW: 'No se presentó o canceló a última hora',
+  SAFETY: 'El lugar no era seguro',
+  MISCONDUCT: 'Comportamiento inapropiado',
+  OUTSIDE_PAYMENT: 'Pidió pagos por fuera de AirbnPets',
+  OTHER: 'Otro problema'
+}
+
+const loadReport = (id) => prisma.report.findUnique({
+  where: { id },
+  include: {
+    reporter: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
+    reported: { select: { fullName: true } },
+    booking: { select: { startDate: true, endDate: true, pet: { select: { name: true } } } }
+  }
+})
+
+// A los administradores: un dueño reportó a un cuidador
+const notifyAdminsNewReport = (reportId) => {
+  (async () => {
+    const [report, admins] = await Promise.all([
+      loadReport(reportId),
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, isVerified: true }, select: { email: true, fullName: true } })
+    ])
+    if (!report) return
+    for (const admin of admins) {
+      await sendEmail({
+        to: admin.email,
+        subject: `Nuevo reporte sobre ${report.reported.fullName}`,
+        title: 'Un dueño reportó un problema',
+        paragraphs: [
+          `Hola ${firstName(admin.fullName)}, ${report.reporter.fullName} reportó a ${report.reported.fullName} por la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
+          `Motivo: ${REPORT_REASON_LABEL[report.reason]}.`,
+          'Revisa el reporte para resolverlo, descartarlo o suspender al cuidador.'
+        ],
+        action: { label: 'Revisar reportes', url: `${frontendUrl()}/admin/reports` }
+      })
+    }
+  })().catch(err => console.error('[aviso nuevo reporte] no se pudo enviar:', err.message))
+}
+
+// Al dueño: su reporte se cerró, con la respuesta del equipo
+const notifyReportResolved = (reportId) => {
+  (async () => {
+    const report = await loadReport(reportId)
+    const owner = report?.reporter
+    if (!owner?.isActive || !owner.isVerified) return
+    await sendEmail({
+      to: owner.email,
+      subject: `Revisamos tu reporte sobre ${report.reported.fullName}`,
+      title: 'Revisamos tu reporte',
+      paragraphs: [
+        `Hola ${firstName(owner.fullName)}, gracias por avisarnos de lo que pasó en la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
+        `Respuesta del equipo de AirbnPets: ${report.resolution}`
+      ],
+      action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
+    })
+  })().catch(err => console.error('[aviso reporte cerrado] no se pudo enviar:', err.message))
+}
+
+module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved }

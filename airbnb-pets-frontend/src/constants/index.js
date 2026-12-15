@@ -44,6 +44,24 @@ export const CAREGIVER_DOCUMENTS = [
   { type: 'CERTIFICATE', label: 'Certificado de cursos o estudios', hint: 'Opcional: primeros auxilios veterinarios, adiestramiento, veterinaria…', required: false },
 ]
 
+// Reportes de un dueño sobre un cuidador (mismos motivos que el backend: validations/report.validation.js)
+export const REPORT_REASONS = [
+  { value: 'MISTREATMENT', label: 'Maltrato o descuido de la mascota' },
+  { value: 'NO_SHOW', label: 'No se presentó o canceló a última hora' },
+  { value: 'SAFETY', label: 'El lugar no era seguro' },
+  { value: 'MISCONDUCT', label: 'Comportamiento inapropiado' },
+  { value: 'OUTSIDE_PAYMENT', label: 'Pidió pagos por fuera de AirbnPets' },
+  { value: 'OTHER', label: 'Otro problema' },
+]
+export const REPORT_REASON_LABEL = Object.fromEntries(REPORT_REASONS.map(r => [r.value, r.label]))
+export const REPORT_STATUS = {
+  OPEN: { label: 'En revisión', tone: 'warning' },
+  RESOLVED: { label: 'Resuelto', tone: 'success' },
+  DISMISSED: { label: 'Descartado', tone: 'neutral' },
+}
+// Hasta cuántos días después de terminar una reserva se puede reportar (backend: report.service.js)
+export const REPORT_WINDOW_DAYS = 30
+
 // Mismos tipos que valida el backend (validations/caregiver.validation.js)
 export const ID_DOCUMENT_TYPES = [
   { value: 'CC', label: 'Cédula de ciudadanía' },

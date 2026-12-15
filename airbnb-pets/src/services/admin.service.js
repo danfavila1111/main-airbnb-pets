@@ -3,6 +3,7 @@ const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { revokeAllSessions } = require('./session.service')
 const { documentsInclude } = require('./caregiverRequirements.service')
 const { cancelCaregiverBookings } = require('./booking.service')
+const { countByCaregiver } = require('./report.service')
 
 // Estado de revisión de un perfil de cuidador (no se guarda: se deriva de submittedAt/isApproved/rejectedAt;
 // ver services/caregiverRequirements.service.js)
@@ -24,7 +25,7 @@ const notFound = (message) => {
 }
 
 const getStats = async () => {
-  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, suspended, bookingsByStatus, paid, refunded, fees] = await Promise.all([
+  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, suspended, openReports, bookingsByStatus, paid, refunded, fees] = await Promise.all([
     prisma.user.groupBy({ by: ['role'], _count: true }),
     prisma.user.count({ where: { isActive: false } }),
     prisma.caregiverProfile.count({ where: caregiverWhere.draft }),
@@ -32,6 +33,7 @@ const getStats = async () => {
     prisma.caregiverProfile.count({ where: caregiverWhere.approved }),
     prisma.caregiverProfile.count({ where: caregiverWhere.rejected }),
     prisma.caregiverProfile.count({ where: caregiverWhere.suspended }),
+    prisma.report.count({ where: { status: 'OPEN' } }),
     prisma.booking.groupBy({ by: ['status'], _count: true }),
     prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true }, _count: true }),
     prisma.payment.aggregate({ where: { status: 'VOIDED' }, _sum: { amount: true }, _count: true }),
@@ -45,6 +47,7 @@ const getStats = async () => {
   return {
     users: { owners: byRole.OWNER || 0, caregivers: byRole.CAREGIVER || 0, admins: byRole.ADMIN || 0, inactive: inactiveUsers },
     caregivers: { drafts, pending, approved, rejected, suspended },
+    reports: { open: openReports },
     bookings: {
       PENDING: byStatus.PENDING || 0,
       CONFIRMED: byStatus.CONFIRMED || 0,
@@ -62,7 +65,14 @@ const getStats = async () => {
   }
 }
 
-const listCaregivers = (status) => prisma.caregiverProfile.findMany({
+// Con cuántos reportes tiene cada uno: reports: { total, open }
+const listCaregivers = async (status) => {
+  const profiles = await findCaregivers(status)
+  const counts = await countByCaregiver(profiles.map(p => p.userId))
+  return profiles.map(p => ({ ...p, reports: counts[p.userId] || { total: 0, open: 0 } }))
+}
+
+const findCaregivers = (status) => prisma.caregiverProfile.findMany({
   where: caregiverWhere[status],
   // El administrador sí ve los datos privados y los documentos (sin sus bytes)
   omit: SHOW_PRIVATE_PROFILE,

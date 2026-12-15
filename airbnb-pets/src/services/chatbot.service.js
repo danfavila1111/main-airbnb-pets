@@ -31,6 +31,7 @@ Cómo funciona la plataforma:
   - Al devolver la mascota, el cuidador pulsa "Finalizar cuidado".
   - El dueño o el cuidador pueden "Cancelar reserva" mientras esté pendiente o confirmada; no se puede cancelar en curso ni finalizada.
 - Mensajes: con una reserva, dueño y cuidador pueden chatear en "Mensajes".
+- Reportar: si algo sale mal con un cuidador (maltrato, no se presentó, lugar inseguro, comportamiento inapropiado, pagos por fuera de la plataforma…), el dueño pulsa "Reportar un problema" en la reserva, en "Mis reservas", hasta 30 días después de que termine. El cuidador no ve el reporte; el equipo de AirbnPets lo revisa, responde por correo y puede suspender al cuidador. Si la mascota corre peligro en ese momento, primero hay que llamar a la Línea 123.
 - Reseñas: al finalizar la reserva, el dueño puede calificar al cuidador ("Calificar cuidador") de 1 a 5 estrellas; la reseña es pública en el perfil del cuidador.
 - Pagos: por ahora son pagos de prueba (no se cobra dinero real). El dueño paga el total mostrado; la plataforma retiene una comisión del 15% al cuidador. Si se cancela una reserva pagada, se reembolsa el 100% de lo pagado (la comisión no se descuenta). Cancelar no tiene penalidad.
 

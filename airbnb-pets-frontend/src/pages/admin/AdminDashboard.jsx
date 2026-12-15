@@ -61,6 +61,12 @@ const AdminDashboard = () => {
         </div>
       ) : (
         <div className="space-y-8">
+          {stats.reports?.open > 0 && (
+            <Alert tone="error">
+              {plural(stats.reports.open, 'reporte de un dueño espera', 'reportes de dueños esperan')} respuesta.{' '}
+              <Link to="/admin/reports" className="font-semibold text-red-300 hover:underline">Revisar reportes</Link>
+            </Alert>
+          )}
           {stats.caregivers.pending > 0 && (
             <Alert tone="warning">
               {plural(stats.caregivers.pending, 'cuidador espera', 'cuidadores esperan')} revisión.{' '}

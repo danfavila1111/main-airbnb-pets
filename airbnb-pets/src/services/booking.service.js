@@ -141,7 +141,10 @@ const getMyBookings = async (userId, role) => {
 
   return prisma.booking.findMany({
     where,
-    include: bookingInclude,
+    // El dueño ve el estado de su reporte; el cuidador no ve los reportes (report.service.js)
+    include: role === 'OWNER'
+      ? { ...bookingInclude, reports: { where: { reporterId: userId }, select: { id: true, status: true, createdAt: true } } }
+      : bookingInclude,
     orderBy: { createdAt: 'desc' }
   })
 }

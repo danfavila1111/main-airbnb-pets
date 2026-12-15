@@ -2,6 +2,7 @@ const express = require('express')
 const admin = require('../controllers/admin.controller')
 const { authenticate, authorize } = require('../middlewares/auth.middleware')
 const { serveDocumentForAdmin } = require('../controllers/caregiverDocument.controller')
+const reports = require('../controllers/report.controller')
 
 const router = express.Router()
 
@@ -16,6 +17,8 @@ router.get('/caregivers/:id/documents/:type', serveDocumentForAdmin)
 router.get('/caregivers/:id/suspension-impact', admin.getSuspensionImpact)
 router.patch('/caregivers/:id/suspend', admin.suspendCaregiver)
 router.patch('/caregivers/:id/reactivate', admin.reactivateCaregiver)
+router.get('/reports', reports.listReports)
+router.patch('/reports/:id/resolve', reports.resolveReport)
 router.get('/users', admin.listUsers)
 router.patch('/users/:id/status', admin.setUserStatus)
 

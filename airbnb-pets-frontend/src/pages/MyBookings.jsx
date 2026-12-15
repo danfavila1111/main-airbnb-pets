@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2 } from 'lucide-react'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2, ShieldAlert } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import PaymentModal from '../components/PaymentModal'
-import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../components/ui'
+import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Select, Skeleton, Textarea } from '../components/ui'
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
-import { BOOKING_STATUS } from '../constants'
-import { formatCOP, formatDate, getErrorMessage, locationLabel, nightsBetween, plural } from '../utils/format'
+import { createReport } from '../services/reports.service'
+import { BOOKING_STATUS, REPORT_REASONS, REPORT_STATUS, REPORT_WINDOW_DAYS } from '../constants'
+import { formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel, nightsBetween, plural } from '../utils/format'
 
 const TABS = [
   { key: 'all', label: 'Todas' },
@@ -58,6 +59,10 @@ const Lifecycle = ({ status }) => {
 
 const hasStarted = (b) => new Date(b.startDate).getTime() <= Date.now()
 const isPaid = (b) => b.payment?.status === 'APPROVED'
+// El dueño puede reportar al cuidador si la reserva no está pendiente, hasta REPORT_WINDOW_DAYS días
+// después de su fin y una sola vez (mismo criterio que el backend: report.service.js)
+const canReportBooking = (b) => b.status !== 'PENDING' && !b.reports?.length
+  && Date.now() <= new Date(b.endDate).getTime() + REPORT_WINDOW_DAYS * 86400000
 
 // Estado del pago dentro de la tarjeta (solo cuando aporta información)
 const PaymentInfo = ({ booking: b, isOwner }) => {
@@ -96,7 +101,7 @@ const PaymentInfo = ({ booking: b, isOwner }) => {
   return null
 }
 
-const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, busy }) => {
+const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, onReport, busy }) => {
   const st = BOOKING_STATUS[b.status] || BOOKING_STATUS.PENDING
   const nights = nightsBetween(b.startDate, b.endDate)
   const other = isOwner ? b.caregiver : b.owner
@@ -107,6 +112,8 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
   const waitingStart = !isOwner && b.status === 'CONFIRMED' && !hasStarted(b) && isPaid(b)
   const canComplete = !isOwner && b.status === 'ACTIVE'
   const canReview = isOwner && b.status === 'COMPLETED' && !b.review
+  const canReport = isOwner && canReportBooking(b)
+  const report = isOwner && b.reports?.[0]
   const showContact = ['CONFIRMED', 'ACTIVE'].includes(b.status) && other?.phone
 
   return (
@@ -213,6 +220,17 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
               Calificar cuidador
             </Button>
           )}
+          {canReport && (
+            <Button variant="ghost" size="sm" leftIcon={ShieldAlert} onClick={() => onReport(b)}>
+              Reportar un problema
+            </Button>
+          )}
+          {report && (
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Reportaste esta reserva · {REPORT_STATUS[report.status].label}
+            </span>
+          )}
           {b.review && (
             <span className="flex items-center gap-1.5 text-xs text-muted">
               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -241,6 +259,10 @@ const MyBookings = () => {
   const [payTarget, setPayTarget] = useState(null)
 
   const [reviewTarget, setReviewTarget] = useState(null)
+  const [reportTarget, setReportTarget] = useState(null)
+  const [reportForm, setReportForm] = useState({ reason: '', description: '' })
+  const [reportErrors, setReportErrors] = useState({})
+  const [reporting, setReporting] = useState(false)
   const [review, setReview] = useState({ rating: 0, comment: '' })
   const [reviewError, setReviewError] = useState('')
   const [reviewing, setReviewing] = useState(false)
@@ -320,6 +342,33 @@ const MyBookings = () => {
     replaceBooking(updated)
     setPayTarget(null)
     toast.success(`¡Pago aprobado! La reserva de ${updated.pet?.name} está asegurada.`)
+  }
+
+  const openReport = (b) => {
+    setReportTarget(b)
+    setReportForm({ reason: '', description: '' })
+    setReportErrors({})
+  }
+
+  const handleReport = async (e) => {
+    e.preventDefault()
+    const description = reportForm.description.trim()
+    const errors = {}
+    if (!reportForm.reason) errors.reason = 'Selecciona el motivo'
+    if (description.length < 20) errors.description = `Describe lo que pasó en al menos 20 caracteres (faltan ${20 - description.length})`
+    setReportErrors(errors)
+    if (Object.keys(errors).length) return
+    setReporting(true)
+    try {
+      const created = await createReport({ bookingId: reportTarget.id, reason: reportForm.reason, description })
+      replaceBooking({ id: reportTarget.id, reports: [created] })
+      toast.success('Recibimos tu reporte. El equipo de AirbnPets lo revisará y te responderá por correo.')
+      setReportTarget(null)
+    } catch (err) {
+      setReportErrors({ ...getFieldErrors(err), form: getErrorMessage(err, 'No se pudo enviar el reporte') })
+    } finally {
+      setReporting(false)
+    }
   }
 
   const openReview = (b) => {
@@ -413,6 +462,7 @@ const MyBookings = () => {
               onComplete={setCompleteTarget}
               onCancel={openCancel}
               onReview={openReview}
+              onReport={openReport}
               onPay={setPayTarget}
             />
           ))}
@@ -463,6 +513,50 @@ const MyBookings = () => {
         onPaid={handlePaid}
         onDeclined={replaceBooking}
       />
+
+      {/* Reporte */}
+      <Modal
+        open={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        closeDisabled={reporting}
+        title="Reportar un problema"
+        description={reportTarget && `Cuéntanos qué pasó con ${reportTarget.caregiver?.fullName} en la reserva de ${reportTarget.pet?.name}.`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" fullWidth onClick={() => setReportTarget(null)} disabled={reporting}>Cancelar</Button>
+            <Button type="submit" form="report-form" variant="danger" fullWidth loading={reporting}>Enviar reporte</Button>
+          </>
+        }
+      >
+        <form id="report-form" onSubmit={handleReport} noValidate className="space-y-4">
+          {reportErrors.form && <Alert>{reportErrors.form}</Alert>}
+          <Alert tone="info">Si tu mascota corre peligro en este momento, llama primero a la Línea 123.</Alert>
+          <Select
+            label="Motivo"
+            required
+            value={reportForm.reason}
+            onChange={e => { setReportForm(f => ({ ...f, reason: e.target.value })); setReportErrors(er => ({ ...er, reason: null, form: null })) }}
+            error={reportErrors.reason}
+          >
+            <option value="">Selecciona el motivo</option>
+            {REPORT_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </Select>
+          <Textarea
+            label="¿Qué pasó?"
+            required
+            value={reportForm.description}
+            onChange={e => { setReportForm(f => ({ ...f, description: e.target.value })); setReportErrors(er => ({ ...er, description: null, form: null })) }}
+            placeholder="Describe lo que pasó, cuándo y cómo afectó a tu mascota."
+            rows={5}
+            maxLength={1000}
+            error={reportErrors.description}
+          />
+          <p className="flex items-center gap-2 text-xs text-muted">
+            <ShieldAlert className="h-4 w-4 shrink-0" /> El cuidador no verá tu reporte. Solo lo revisa el equipo de AirbnPets.
+          </p>
+        </form>
+      </Modal>
 
       {/* Reseña */}
       <Modal
