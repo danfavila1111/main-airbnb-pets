@@ -66,18 +66,11 @@ export const SocketProvider = ({ children }) => {
         toast.info(`💬 ${firstName(message.sender?.fullName)}: ${message.content.slice(0, 60)}${message.content.length > 60 ? '…' : ''}`)
       }
     }
-    // Resultado de la revisión del perfil de cuidador (panel de administración)
-    const onCaregiverReview = ({ status }) => {
-      if (status === 'approved') toast.success('¡Tu perfil de cuidador fue aprobado! Ya apareces en las búsquedas.')
-      else toast.error('Tu perfil de cuidador fue rechazado. Revisa el motivo en "Mi perfil de cuidador".')
-    }
     socket.on('new_message', onNewMessage)
     socket.on('messages_read', refreshUnread)
-    socket.on('caregiver_review', onCaregiverReview)
     return () => {
       socket.off('new_message', onNewMessage)
       socket.off('messages_read', refreshUnread)
-      socket.off('caregiver_review', onCaregiverReview)
     }
   }, [socket, user, toast, refreshUnread])
 

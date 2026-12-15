@@ -15,6 +15,7 @@ const chatbotRoutes = require('./routes/chatbot.routes')
 const adminRoutes = require('./routes/admin.routes')
 const reportRoutes = require('./routes/report.routes')
 const favoriteRoutes = require('./routes/favorite.routes')
+const notificationRoutes = require('./routes/notification.routes')
 const devRoutes = require('./routes/dev.routes')
 const statsRoutes = require('./routes/stats.routes')
 
@@ -75,6 +76,7 @@ app.use('/api/stats', statsRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/reports', reportRoutes)
 app.use('/api/favorites', favoriteRoutes)
+app.use('/api/notifications', notificationRoutes)
 // Buzón de correos de desarrollo (nunca en producción). Con SMTP real sigue recibiendo los de las cuentas @prueba.com
 if (process.env.NODE_ENV !== 'production') {
   app.use('/api/dev', devRoutes)

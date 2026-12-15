@@ -1,6 +1,7 @@
 const prisma = require('../config/db')
 const { DOCUMENTS, REJECTION_ISSUES } = require('./caregiverRequirements.service')
 const { sendEmail } = require('./email.service')
+const { pushNotification } = require('./notificationCenter.service')
 
 // Avisos por correo de lo que pasa con las reservas y los perfiles.
 // Se llaman después de responder la petición y nunca la hacen fallar: si un correo falla, solo se registra.
@@ -124,8 +125,10 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
   if (!booking) return
   const { to, ...mail } = BOOKING_EMAILS[event](booking, extra)
   const recipient = booking[to]
-  // Sin correo confirmado no se envían avisos (la dirección podría ser de otra persona)
-  if (!recipient?.isActive || !recipient.isVerified) return
+  if (!recipient?.isActive) return
+  await pushNotification(booking[`${to}Id`], `booking.${event}`, mail)
+  // Sin correo confirmado no se envían correos (la dirección podría ser de otra persona)
+  if (!recipient.isVerified) return
   await sendEmail({ to: recipient.email, ...mail })
 }
 
@@ -184,9 +187,18 @@ const REVIEW_EMAILS = {
 const notifyCaregiverReview = (userId, { status, ...extra }) => {
   (async () => {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true, isVerified: true } })
-    if (!user?.isActive || !user.isVerified) return
-    await sendEmail({ to: user.email, ...REVIEW_EMAILS[status](firstName(user.fullName), extra) })
+    if (!user?.isActive) return
+    const mail = REVIEW_EMAILS[status](firstName(user.fullName), extra)
+    await pushNotification(userId, `caregiver.${status}`, mail)
+    if (!user.isVerified) return
+    await sendEmail({ to: user.email, ...mail })
   })().catch(err => console.error(`[aviso perfil ${status}] no se pudo enviar:`, err.message))
+}
+
+// Notificación en la app a cada admin activo; el correo solo si lo tiene verificado
+const sendAdminNotice = async (admin, type, mail) => {
+  await pushNotification(admin.id, type, mail)
+  if (admin.isVerified) await sendEmail({ to: admin.email, ...mail })
 }
 
 // A los administradores: un cuidador envió (o reenvió) su solicitud
@@ -194,13 +206,12 @@ const notifyAdminsNewApplication = (profileId, { resubmitted } = {}) => {
   (async () => {
     const [profile, admins] = await Promise.all([
       prisma.caregiverProfile.findUnique({ where: { id: profileId }, select: { locality: true, experienceYears: true, user: { select: { fullName: true } } } }),
-      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, isVerified: true }, select: { email: true, fullName: true } })
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, email: true, fullName: true, isVerified: true } })
     ])
     if (!profile) return
     const name = profile.user.fullName
     for (const admin of admins) {
-      await sendEmail({
-        to: admin.email,
+      await sendAdminNotice(admin, 'admin.application', {
         subject: `${resubmitted ? 'Solicitud corregida' : 'Nueva solicitud'} de cuidador: ${name}`,
         title: resubmitted ? 'Un cuidador corrigió su solicitud' : 'Hay una nueva solicitud de cuidador',
         paragraphs: [
@@ -240,12 +251,11 @@ const notifyAdminsNewReport = (reportId) => {
   (async () => {
     const [report, admins] = await Promise.all([
       loadReport(reportId),
-      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, isVerified: true }, select: { email: true, fullName: true } })
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, email: true, fullName: true, isVerified: true } })
     ])
     if (!report) return
     for (const admin of admins) {
-      await sendEmail({
-        to: admin.email,
+      await sendAdminNotice(admin, 'admin.report', {
         subject: `Nuevo reporte sobre ${report.reported.fullName}`,
         title: report.reported.role === 'CAREGIVER' ? 'Un dueño reportó a un cuidador' : 'Un cuidador reportó a un dueño',
         paragraphs: [
@@ -266,9 +276,8 @@ const notifyReportResolved = (reportId) => {
   (async () => {
     const report = await loadReport(reportId)
     const reporter = report?.reporter
-    if (!reporter?.isActive || !reporter.isVerified) return
-    await sendEmail({
-      to: reporter.email,
+    if (!reporter?.isActive) return
+    const mail = {
       subject: `Revisamos tu reporte sobre ${report.reported.fullName}`,
       title: 'Revisamos tu reporte',
       paragraphs: [
@@ -276,7 +285,9 @@ const notifyReportResolved = (reportId) => {
         `Respuesta del equipo de AirbnPets: ${report.resolution}`
       ],
       action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
-    })
+    }
+    await pushNotification(report.reporterId, 'report.resolved', mail)
+    if (reporter.isVerified) await sendEmail({ to: reporter.email, ...mail })
   })().catch(err => console.error('[aviso reporte cerrado] no se pudo enviar:', err.message))
 }
 

@@ -302,6 +302,21 @@ const main = async () => {
   }
 
   for (const cg of Object.values(caregivers)) await recomputeRating(cg.id)
+
+  // Centro de notificaciones: unas de ejemplo para la campana (se recrean en cada ejecución)
+  const ago = (minutes) => new Date(Date.now() - minutes * 60000)
+  const sampleNotifications = [
+    [caregivers['cuidador1@prueba.com'], 'booking.created', '¡Tienes una nueva solicitud de cuidado!', 'Ana Cliente quiere dejar a Luna contigo. Acéptala o recházala antes de la fecha de inicio.', '/my-bookings?status=PENDING', 25, null],
+    [caregivers['cuidador1@prueba.com'], 'booking.paid', 'El dueño pagó la reserva', 'La reserva quedó asegurada: ya puedes iniciar el cuidado en la fecha acordada.', '/my-bookings?status=CONFIRMED', 60 * 26, ago(60 * 20)],
+    [owners['cliente1@prueba.com'], 'booking.confirmed', '¡Tu reserva fue confirmada!', 'El cuidador aceptó tu solicitud. Paga para asegurar la reserva.', '/my-bookings?status=CONFIRMED', 90, null],
+    [owners['cliente1@prueba.com'], 'booking.completed', 'El cuidado terminó', '¿Cómo te fue? Califica al cuidador para ayudar a otros dueños.', '/my-bookings?status=COMPLETED', 60 * 50, ago(60 * 40)],
+    [admin, 'admin.application', 'Hay una nueva solicitud de cuidador', 'Gloria Cuidadora envió su solicitud para ser cuidador. Revisa sus datos y documentos.', '/admin/caregivers', 45, null],
+  ]
+  const notifiedIds = [...new Set(sampleNotifications.map(([user]) => user.id))]
+  await prisma.notification.deleteMany({ where: { userId: { in: notifiedIds } } })
+  await prisma.notification.createMany({
+    data: sampleNotifications.map(([user, type, title, body, link, minutes, readAt]) => ({ userId: user.id, type, title, body, link, createdAt: ago(minutes), readAt }))
+  })
   // (cuidador4 no tiene reservas; su rating queda en 0)
 
   console.log('\nCuentas de prueba listas (contraseña para todas: ' + TEST_PASSWORD + ')')

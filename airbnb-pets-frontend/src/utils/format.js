@@ -60,3 +60,14 @@ export const getErrorMessage = (error, fallback = 'Ocurrió un error inesperado'
 }
 
 export const getFieldErrors = (error) => error?.response?.data?.fields || {}
+
+// "hace 5 min", "hace 3 h", "ayer", "12 dic"
+export const timeAgo = (date) => {
+  const diff = Math.max(0, Date.now() - new Date(date).getTime()) / 1000
+  if (diff < 60) return 'ahora'
+  if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`
+  if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`
+  if (diff < 172800) return 'ayer'
+  if (diff < 604800) return `hace ${Math.floor(diff / 86400)} días`
+  return formatDate(date, { day: 'numeric', month: 'short' })
+}

@@ -23,6 +23,7 @@ import DevEmails from './pages/DevEmails'
 import VerifyEmail from './pages/VerifyEmail'
 import Favorites from './pages/Favorites'
 import { FavoritesProvider } from './context/FavoritesContext'
+import { NotificationsProvider } from './context/NotificationsContext'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -36,6 +37,7 @@ function App() {
       <ToastProvider>
         <AuthProvider>
           <SocketProvider>
+          <NotificationsProvider>
           <FavoritesProvider>
           <ScrollToTop />
           <Routes>
@@ -78,6 +80,7 @@ function App() {
           </Routes>
           <ChatbotWidget />
           </FavoritesProvider>
+          </NotificationsProvider>
           </SocketProvider>
         </AuthProvider>
       </ToastProvider>

@@ -58,9 +58,14 @@ const purgeExpiredDocuments = async (now = new Date()) => {
 
 // Al arrancar el servidor y cada 6 horas
 const scheduleDocumentPurge = () => {
-  const run = () => purgeExpiredDocuments()
-    .then(n => n && console.log(`[documentos] borrados los de ${n} perfil${n === 1 ? '' : 'es'} (plazo de ${retentionDays()} días)`))
-    .catch(err => console.error('[documentos] no se pudo hacer la limpieza:', err.message))
+  // De paso borra las notificaciones leídas antiguas (require aquí: el servicio carga el socket)
+  const { purgeOldNotifications } = require('./notificationCenter.service')
+  const run = () => {
+    purgeExpiredDocuments()
+      .then(n => n && console.log(`[documentos] borrados los de ${n} perfil${n === 1 ? '' : 'es'} (plazo de ${retentionDays()} días)`))
+      .catch(err => console.error('[documentos] no se pudo hacer la limpieza:', err.message))
+    purgeOldNotifications().catch(err => console.error('[notificaciones] no se pudo hacer la limpieza:', err.message))
+  }
   run()
   setInterval(run, PURGE_INTERVAL_MS).unref()
 }

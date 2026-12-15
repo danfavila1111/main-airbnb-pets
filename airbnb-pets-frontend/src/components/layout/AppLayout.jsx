@@ -7,6 +7,7 @@ import { ROLE_LABEL, homeFor } from '../../constants'
 import { Avatar, Logo, ConfirmDialog } from '../ui'
 import EmailVerificationBanner from '../EmailVerificationBanner'
 import ThemeToggle from '../ThemeToggle'
+import NotificationBell from '../NotificationBell'
 
 const ADMIN_NAV = [
   { label: 'Resumen', icon: LayoutDashboard, to: '/admin' },
@@ -58,7 +59,12 @@ const SidebarContent = ({ onNavigate, onLogout }) => {
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between px-5 border-b border-line">
         <Logo to={homeFor(user?.role)} />
-        {!onNavigate && <ThemeToggle />}
+        {!onNavigate && (
+          <div className="flex items-center gap-0.5">
+            <NotificationBell align="left" />
+            <ThemeToggle />
+          </div>
+        )}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
@@ -113,7 +119,8 @@ const AppLayout = ({ children }) => {
   return (
     <div className="min-h-screen bg-base">
       {/* Sidebar escritorio */}
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 border-r border-line bg-surface">
+      {/* z-40: el panel de notificaciones se abre sobre el contenido (los modales usan z-50) */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 z-40 w-64 border-r border-line bg-surface">
         <SidebarContent onLogout={askLogout} />
       </aside>
 
@@ -121,6 +128,7 @@ const AppLayout = ({ children }) => {
       <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface/90 backdrop-blur px-4">
         <Logo to={homeFor(user?.role)} />
         <div className="flex items-center gap-1">
+        <NotificationBell />
         <ThemeToggle />
         <button
           onClick={() => setMobileOpen(true)}
