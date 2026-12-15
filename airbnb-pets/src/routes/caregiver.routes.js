@@ -5,6 +5,7 @@ const { authenticate, authorize } = require('../middlewares/auth.middleware')
 const { requireVerifiedEmail } = require('../services/emailVerification.service')
 const { uploadPhoto, updateCaption, deletePhoto, reorderPhotos, servePhoto } = require('../controllers/caregiverPhoto.controller')
 const { readImage } = require('../utils/image')
+const { listOwnBlocks, createBlock, deleteBlock } = require('../controllers/availability.controller')
 
 const router = express.Router()
 
@@ -25,5 +26,10 @@ router.put('/profile/photos/order', authenticate, authorize('CAREGIVER'), reorde
 router.patch('/profile/photos/:photoId', authenticate, authorize('CAREGIVER'), updateCaption)
 router.delete('/profile/photos/:photoId', authenticate, authorize('CAREGIVER'), deletePhoto)
 router.get('/photos/:photoId', servePhoto)
+
+// Días que el cuidador no recibe mascotas (services/availability.service.js)
+router.get('/profile/unavailability', authenticate, authorize('CAREGIVER'), listOwnBlocks)
+router.post('/profile/unavailability', authenticate, authorize('CAREGIVER'), createBlock)
+router.delete('/profile/unavailability/:blockId', authenticate, authorize('CAREGIVER'), deleteBlock)
 
 module.exports = router

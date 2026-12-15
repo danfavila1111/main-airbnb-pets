@@ -77,6 +77,7 @@ model CaregiverProfile {
   photos    CaregiverPhoto[]
   documents CaregiverDocument[]
   decisions CaregiverDecision[]
+  unavailability CaregiverUnavailability[]
 
   @@map("caregiver_profiles")
 }
@@ -380,4 +381,20 @@ enum CaregiverAction {
   SUSPENDED
   REACTIVATED
   DOCUMENTS_PURGED
+}
+
+// Días en que el cuidador no recibe mascotas (services/availability.service.js). Como las reservas,
+// endDate es exclusivo: bloquear del 20 al 23 guarda startDate 20 y endDate 24 (medianoche UTC).
+model CaregiverUnavailability {
+  id        String   @id @default(uuid())
+  profileId String   @map("profile_id")
+  startDate DateTime @map("start_date")
+  endDate   DateTime @map("end_date")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, startDate])
+  @@map("caregiver_unavailability")
 }

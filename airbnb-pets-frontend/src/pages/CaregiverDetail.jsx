@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, Users, CalendarDays, Star, ShieldCheck, PawPrint, Ch
 import { useAuth } from '../context/AuthContext'
 import EmailVerificationBanner from '../components/EmailVerificationBanner'
 import PhotoGallery from '../components/PhotoGallery'
+import AvailabilityCalendar, { rangeHasUnavailable } from '../components/AvailabilityCalendar'
 import { useToast } from '../context/ToastContext'
 import { AdaptiveLayout } from '../components/layout/PublicLayout'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Stars } from '../components/ui'
@@ -25,6 +26,7 @@ const validateBooking = (b, pets, caregiver) => {
   if (!b.endDate) errors.endDate = 'Elige la fecha de salida'
   else if (b.startDate && b.endDate <= b.startDate) errors.endDate = 'Debe ser posterior a la llegada'
   else if (nightsBetween(b.startDate, b.endDate) > MAX_NIGHTS) errors.endDate = `Máximo ${MAX_NIGHTS} noches`
+  else if (rangeHasUnavailable(b.startDate, b.endDate, caregiver.unavailableDays)) errors.endDate = 'El cuidador no está disponible en algunas de esas noches'
   return errors
 }
 
@@ -66,6 +68,19 @@ const BookingPanel = ({ caregiver }) => {
       if (field === 'startDate' && value && (!f.endDate || f.endDate <= value)) next.endDate = addDays(value, 1)
       return next
     })
+  }
+
+  // Elegir las fechas tocando el calendario: primero la llegada, luego la salida
+  const [picking, setPicking] = useState('start')
+  const pickDay = (d) => {
+    setServerError('')
+    if (picking === 'end' && form.startDate && d > form.startDate) {
+      setForm(f => ({ ...f, endDate: d }))
+      setPicking('start')
+    } else {
+      setForm(f => ({ ...f, startDate: d, endDate: addDays(d, 1) }))
+      setPicking('end')
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -162,6 +177,12 @@ const BookingPanel = ({ caregiver }) => {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Input label="Llegada" required type="date" value={form.startDate} min={todayISO()} onChange={set('startDate')} error={submitted && errors.startDate} />
             <Input label="Salida" required type="date" value={form.endDate} min={form.startDate ? addDays(form.startDate, 1) : addDays(todayISO(), 1)} onChange={set('endDate')} error={(submitted || form.endDate) && errors.endDate} />
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs text-muted">
+              {picking === 'end' ? 'Ahora toca el día de salida.' : 'O toca en el calendario el día de llegada.'}
+            </p>
+            <AvailabilityCalendar unavailable={caregiver.unavailableDays} start={form.startDate} end={form.endDate} onPick={pickDay} />
           </div>
 
           {nights > 0 && !errors.endDate && (

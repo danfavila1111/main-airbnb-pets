@@ -8,6 +8,7 @@ const { notifyAdminsNewApplication } = require('../services/notification.service
 const { emitToAdmins } = require('../socket')
 const { assertEditable, canEditIdentity, getOwnProfile, missingRequirements } = require('../services/caregiverRequirements.service')
 const { recordDecision } = require('../services/caregiverHistory.service')
+const { unavailableDays } = require('../services/availability.service')
 
 const badRequest = (message, fields) => Object.assign(new Error(message), { status: 400, fields })
 
@@ -193,7 +194,8 @@ const getCaregiverById = async (req, res) => {
       return res.status(404).json({ error: 'Cuidador no encontrado' })
     }
 
-    res.json(withPhotos(caregiver))
+    // Días no disponibles para el calendario de la reserva
+    res.json({ ...withPhotos(caregiver), unavailableDays: await unavailableDays(caregiver) })
   } catch (error) {
     handleError(res, error)
   }

@@ -3,6 +3,7 @@ const prisma = require('../config/db')
 const { earliestStartDate } = require('../validations/booking.validation')
 const { SERVICE_CITY } = require('../config/location')
 const { TEST_CARDS, cardBrand } = require('../validations/payment.validation')
+const { findBlockConflict } = require('./availability.service')
 
 const PLATFORM_FEE_PERCENT = 0.15
 const DAY_MS = 1000 * 60 * 60 * 24
@@ -73,6 +74,11 @@ const createBooking = async ({ ownerId, caregiverId, petId, startDate, endDate }
 
   if (petConflict) {
     throw new Error(`${pet.name} ya tiene una reserva en esas fechas`)
+  }
+
+  // Días que el cuidador bloqueó en su calendario
+  if (await findBlockConflict(caregiver.id, startDate, endDate)) {
+    throw new Error('El cuidador no está disponible en algunas de esas fechas')
   }
 
   // Disponibilidad: el cuidador atiende hasta maxPets mascotas a la vez

@@ -24,6 +24,11 @@ export const uploadCaregiverDocument = (type, blob) =>
 export const deleteCaregiverDocument = (type) => api.delete(`/caregivers/profile/documents/${type}`)
 export const fetchCaregiverDocument = (type) => api.get(`/caregivers/profile/documents/${type}`, { responseType: 'blob' }).then(r => r.data)
 
+// Días que el cuidador bloquea en su calendario (from/to: YYYY-MM-DD, el último incluido)
+export const getUnavailability = () => api.get('/caregivers/profile/unavailability').then(r => r.data)
+export const addUnavailability = (data) => api.post('/caregivers/profile/unavailability', data).then(r => r.data)
+export const removeUnavailability = (id) => api.delete(`/caregivers/profile/unavailability/${id}`)
+
 export const getCaregiverReviews = (caregiverUserId) => api.get(`/reviews/caregiver/${caregiverUserId}`).then(r => r.data)
 export const createReview = (data) => api.post('/reviews', data).then(r => r.data)
 export const getStats = () => api.get('/stats').then(r => r.data)

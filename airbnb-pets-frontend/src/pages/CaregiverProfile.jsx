@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useAuth } from '../context/AuthContext'
 import GalleryEditor from '../components/GalleryEditor'
+import AvailabilityEditor from '../components/AvailabilityEditor'
 import DocumentsEditor from '../components/DocumentsEditor'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
@@ -546,6 +547,7 @@ const CaregiverProfile = () => {
                 onChange={documents => setProfile(p => ({ ...p, documents, documentsPurgedAt: null }))}
               />
               <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />
+              <AvailabilityEditor />
             </div>
           ) : (
             <Alert tone="info">Después de guardar tus datos podrás subir tus documentos de verificación y fotos de tu espacio.</Alert>

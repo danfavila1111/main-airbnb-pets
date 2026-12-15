@@ -150,6 +150,11 @@ const main = async () => {
     }
     // Certificados opcionales subidos durante las pruebas
     await prisma.caregiverDocument.deleteMany({ where: { profileId: profile.id, type: 'CERTIFICATE' } })
+    // Calendario: cuidador1 tiene unos días bloqueados (del día +25 al +27)
+    await prisma.caregiverUnavailability.deleteMany({ where: { profileId: profile.id } })
+    if (c.email === 'cuidador1@prueba.com') {
+      await prisma.caregiverUnavailability.create({ data: { profileId: profile.id, startDate: day(25), endDate: day(28), note: 'Viaje familiar' } })
+    }
     // Historial: envió la solicitud y el admin del seed la aprobó una hora después
     await prisma.caregiverDecision.deleteMany({ where: { profileId: profile.id } })
     await prisma.caregiverDecision.create({ data: { profileId: profile.id, action: 'SUBMITTED', actorId: user.id, createdAt: submitted } })
