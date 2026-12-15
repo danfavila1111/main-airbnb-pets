@@ -11,6 +11,7 @@ const { authenticate } = require('../middlewares/auth.middleware')
 const forgotLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
+  skip: () => process.env.NODE_ENV === 'test',
   message: { error: 'Demasiadas solicitudes. Intenta de nuevo en 15 minutos.' }
 })
 

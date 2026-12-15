@@ -8,11 +8,14 @@ const nodemailer = require('nodemailer')
 //   Probar la configuración: npm run email:test -- destino@correo.com
 // - Si falta alguno (desarrollo), cada correo se guarda como JSON en airbnb-pets/.outbox/ y se ve en
 //   el frontend en /dev/correos. Nunca sale nada del equipo.
-const OUTBOX_DIR = path.join(__dirname, '..', '..', '.outbox')
+//   Las pruebas automáticas usan su propio buzón (OUTBOX_DIR=.outbox-test) y nunca envían de verdad.
+const OUTBOX_DIR = process.env.OUTBOX_DIR
+  ? path.resolve(__dirname, '..', '..', process.env.OUTBOX_DIR)
+  : path.join(__dirname, '..', '..', '.outbox')
 const OUTBOX_LIMIT = 50
 
 // Sin contraseña no se intenta enviar (así el .env puede tener SMTP_HOST con la clave aún vacía)
-const usesOutbox = () => !process.env.SMTP_HOST || !process.env.SMTP_PASS
+const usesOutbox = () => process.env.NODE_ENV === 'test' || !process.env.SMTP_HOST || !process.env.SMTP_PASS
 
 let transport = null
 const getTransport = () => {
@@ -59,7 +62,7 @@ const saveToOutbox = async (mail) => {
   // Conservar solo los más recientes
   const files = (await fs.readdir(OUTBOX_DIR)).filter(f => f.endsWith('.json')).sort()
   await Promise.all(files.slice(0, Math.max(0, files.length - OUTBOX_LIMIT)).map(f => fs.unlink(path.join(OUTBOX_DIR, f)).catch(() => {})))
-  console.log(`[correo] guardado en .outbox (ver /dev/correos): "${mail.subject}" para ${mail.to}`)
+  if (process.env.NODE_ENV !== 'test') console.log(`[correo] guardado en .outbox (ver /dev/correos): "${mail.subject}" para ${mail.to}`)
 }
 
 // Las cuentas del seed usan correos inventados (@prueba.com): sus correos van siempre al buzón
