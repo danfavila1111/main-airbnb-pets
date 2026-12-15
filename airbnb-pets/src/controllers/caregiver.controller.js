@@ -7,6 +7,7 @@ const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { notifyAdminsNewApplication } = require('../services/notification.service')
 const { emitToAdmins } = require('../socket')
 const { assertEditable, canEditIdentity, getOwnProfile, missingRequirements } = require('../services/caregiverRequirements.service')
+const { recordDecision } = require('../services/caregiverHistory.service')
 
 const badRequest = (message, fields) => Object.assign(new Error(message), { status: 400, fields })
 
@@ -98,10 +99,13 @@ const submitProfile = async (req, res) => {
     }
 
     const now = new Date()
-    await prisma.caregiverProfile.update({
-      where: { id: profile.id },
-      data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null, documentsPurgedAt: null }
-    })
+    await prisma.$transaction([
+      prisma.caregiverProfile.update({
+        where: { id: profile.id },
+        data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null, documentsPurgedAt: null }
+      }),
+      recordDecision(prisma, { profileId: profile.id, action: profile.rejectedAt ? 'RESUBMITTED' : 'SUBMITTED', actorId: req.user.id })
+    ])
 
     res.json(await getOwnProfile(req.user.id))
     // Avisar a los administradores (en tiempo real y por correo)

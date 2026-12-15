@@ -5,6 +5,8 @@ const { notifyBooking, notifyCaregiverReview } = require('../services/notificati
 const { handleError } = require('../utils/errors')
 const { withPhotos } = require('./caregiverPhoto.controller')
 const { withRetention } = require('../services/documentRetention.service')
+const { getHistory } = require('../services/caregiverHistory.service')
+const prisma = require('../config/db')
 
 // Errores con status (404) o de validación de reglas (400)
 const fail = (res, error) => handleError(res, error, error.status || 400)
@@ -29,7 +31,7 @@ const listCaregivers = async (req, res) => {
 // El cuidador recibe el resultado en tiempo real (evento caregiver_review)
 const approveCaregiver = async (req, res) => {
   try {
-    const profile = await adminService.approveCaregiver(req.params.id)
+    const profile = await adminService.approveCaregiver(req.params.id, req.user.id)
     emitToUser(profile.userId, 'caregiver_review', { status: 'approved' })
     notifyCaregiverReview(profile.userId, { status: 'approved' })
     res.json(profile)
@@ -41,7 +43,7 @@ const approveCaregiver = async (req, res) => {
 const rejectCaregiver = async (req, res) => {
   try {
     const { reason } = rejectCaregiverSchema.parse(req.body || {})
-    const profile = await adminService.rejectCaregiver(req.params.id, reason)
+    const profile = await adminService.rejectCaregiver(req.params.id, reason, req.user.id)
     emitToUser(profile.userId, 'caregiver_review', { status: 'rejected', reason })
     notifyCaregiverReview(profile.userId, { status: 'rejected', reason })
     res.json(profile)
@@ -62,7 +64,7 @@ const getSuspensionImpact = async (req, res) => {
 const suspendCaregiver = async (req, res) => {
   try {
     const { reason } = suspendCaregiverSchema.parse(req.body || {})
-    const { profile, cancelled } = await adminService.suspendCaregiver(req.params.id, reason)
+    const { profile, cancelled } = await adminService.suspendCaregiver(req.params.id, reason, req.user.id)
     res.json({ ...profile, cancelledBookings: cancelled.length })
     emitToUser(profile.userId, 'caregiver_review', { status: 'suspended', reason })
     for (const { booking, refunded } of cancelled) {
@@ -77,7 +79,7 @@ const suspendCaregiver = async (req, res) => {
 
 const reactivateCaregiver = async (req, res) => {
   try {
-    const profile = await adminService.reactivateCaregiver(req.params.id)
+    const profile = await adminService.reactivateCaregiver(req.params.id, req.user.id)
     res.json(profile)
     emitToUser(profile.userId, 'caregiver_review', { status: 'approved' })
     notifyCaregiverReview(profile.userId, { status: 'reactivated' })
@@ -105,4 +107,15 @@ const setUserStatus = async (req, res) => {
   }
 }
 
-module.exports = { getStats, listCaregivers, approveCaregiver, rejectCaregiver, getSuspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserStatus }
+// Historial de la solicitud: envíos, decisiones (con el admin que las tomó) y borrado de documentos
+const getCaregiverHistory = async (req, res) => {
+  try {
+    const profile = await prisma.caregiverProfile.findUnique({ where: { id: req.params.id }, select: { id: true } })
+    if (!profile) return res.status(404).json({ error: 'Perfil de cuidador no encontrado' })
+    res.json(await getHistory(profile.id))
+  } catch (error) {
+    handleError(res, error)
+  }
+}
+
+module.exports = { getCaregiverHistory, getStats, listCaregivers, approveCaregiver, rejectCaregiver, getSuspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserStatus }

@@ -124,6 +124,8 @@ const main = async () => {
     for (const p of o.pets) pets[p.name] = await upsertPet(user.id, p)
   }
 
+  const admin = await upsertUser(ADMIN, 'ADMIN', passwordHash)
+
   const caregivers = {}
   for (const c of CAREGIVERS) {
     const user = await upsertUser(c, 'CAREGIVER', passwordHash)
@@ -148,9 +150,13 @@ const main = async () => {
     }
     // Certificados opcionales subidos durante las pruebas
     await prisma.caregiverDocument.deleteMany({ where: { profileId: profile.id, type: 'CERTIFICATE' } })
+    // Historial: envió la solicitud y el admin del seed la aprobó una hora después
+    await prisma.caregiverDecision.deleteMany({ where: { profileId: profile.id } })
+    await prisma.caregiverDecision.create({ data: { profileId: profile.id, action: 'SUBMITTED', actorId: user.id, createdAt: submitted } })
+    if (!c.pending) {
+      await prisma.caregiverDecision.create({ data: { profileId: profile.id, action: 'APPROVED', actorId: admin.id, createdAt: new Date(submitted.getTime() + 60 * 60 * 1000) } })
+    }
   }
-
-  await upsertUser(ADMIN, 'ADMIN', passwordHash)
 
   // Reservas de ejemplo en cada estado del ciclo
   const ownerIds = Object.values(owners).map(u => u.id)

@@ -59,6 +59,17 @@ export const REPORT_STATUS = {
   RESOLVED: { label: 'Resuelto', tone: 'success' },
   DISMISSED: { label: 'Descartado', tone: 'neutral' },
 }
+// Historial de una solicitud de cuidador (backend: services/caregiverHistory.service.js)
+export const CAREGIVER_ACTIONS = {
+  SUBMITTED: { label: 'Envió la solicitud', tone: 'info' },
+  RESUBMITTED: { label: 'Corrigió y reenvió la solicitud', tone: 'info' },
+  APPROVED: { label: 'Aprobado', tone: 'success' },
+  REJECTED: { label: 'Rechazado', tone: 'danger' },
+  SUSPENDED: { label: 'Suspendido', tone: 'danger' },
+  REACTIVATED: { label: 'Reactivado', tone: 'success' },
+  DOCUMENTS_PURGED: { label: 'Se borraron sus documentos', tone: 'neutral' },
+}
+
 // Hasta cuántos días después de terminar una reserva se puede reportar (backend: report.service.js)
 export const REPORT_WINDOW_DAYS = 30
 

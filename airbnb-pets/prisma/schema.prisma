@@ -33,6 +33,7 @@ model User {
   emailVerifications EmailVerificationToken[]
   reportsMade      Report[] @relation("ReportsMade")
   reportsReceived  Report[] @relation("ReportsReceived")
+  caregiverDecisions CaregiverDecision[]
 
   @@map("users")
 }
@@ -73,6 +74,7 @@ model CaregiverProfile {
   user      User                @relation(fields: [userId], references: [id])
   photos    CaregiverPhoto[]
   documents CaregiverDocument[]
+  decisions CaregiverDecision[]
 
   @@map("caregiver_profiles")
 }
@@ -343,4 +345,32 @@ enum ReportStatus {
   OPEN
   RESOLVED
   DISMISSED
+}
+
+// Historial de cada solicitud de cuidador (services/caregiverHistory.service.js): quién hizo qué y por qué.
+// actorId: el cuidador (envíos), el admin (decisiones) o null (borrado automático, o registros
+// reconstruidos al crear la tabla)
+model CaregiverDecision {
+  id        String          @id @default(uuid())
+  profileId String          @map("profile_id")
+  action    CaregiverAction
+  reason    String?
+  actorId   String?         @map("actor_id")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  actor   User?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([profileId, createdAt])
+  @@map("caregiver_decisions")
+}
+
+enum CaregiverAction {
+  SUBMITTED
+  RESUBMITTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+  REACTIVATED
+  DOCUMENTS_PURGED
 }

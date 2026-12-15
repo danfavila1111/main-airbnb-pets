@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Ban, Check, Flag, RotateCcw, Trash2, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, Check, Flag, RotateCcw, Trash2, X, ExternalLink, Eye, FileText, History, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../../components/ui'
 import { useSocketEvent } from '../../context/SocketContext'
 import { useToast } from '../../context/ToastContext'
 import { approveCaregiver, fetchAdminCaregiverDocument, getAdminCaregivers, reactivateCaregiver, rejectCaregiver } from '../../services/admin.service'
 import SuspendCaregiverModal from '../../components/admin/SuspendCaregiverModal'
+import CaregiverHistoryModal from '../../components/admin/CaregiverHistoryModal'
 import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, SPECIES_MAP } from '../../constants'
 import PhotoGallery from '../../components/PhotoGallery'
 import DocumentViewer from '../../components/DocumentViewer'
@@ -108,7 +109,7 @@ const Verification = ({ profile: p, onView }) => {
   )
 }
 
-const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, onSuspend, onReactivate }) => (
+const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, onSuspend, onReactivate, onHistory }) => (
   <Card>
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <Avatar name={p.user.fullName} src={p.user.avatarUrl} size="lg" />
@@ -189,6 +190,9 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, 
       {status === 'suspended' && (
         <Button variant="secondary" size="sm" leftIcon={RotateCcw} loading={busy} onClick={() => onReactivate(p)}>Reactivar</Button>
       )}
+      {status !== 'draft' && (
+        <Button variant="ghost" size="sm" leftIcon={History} className="ml-auto" onClick={() => onHistory(p)}>Historial</Button>
+      )}
     </div>
   </Card>
 )
@@ -211,6 +215,7 @@ const AdminCaregivers = () => {
   const [viewing, setViewing] = useState(null)
 
   const [suspendTarget, setSuspendTarget] = useState(null)
+  const [historyTarget, setHistoryTarget] = useState(null)
   const [reactivateTarget, setReactivateTarget] = useState(null)
 
   const load = async () => {
@@ -327,7 +332,7 @@ const AdminCaregivers = () => {
       ) : (
         <div className="space-y-4">
           {items.map(p => (
-            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} onView={(profile, doc) => setViewing({ profile, doc })} onSuspend={openSuspend} onReactivate={setReactivateTarget} />
+            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} onView={(profile, doc) => setViewing({ profile, doc })} onSuspend={openSuspend} onReactivate={setReactivateTarget} onHistory={(profile) => setHistoryTarget({ profileId: profile.id, fullName: profile.user.fullName })} />
           ))}
         </div>
       )}
@@ -338,6 +343,8 @@ const AdminCaregivers = () => {
         title={viewing && `${viewing.doc.label} · ${viewing.profile.user.fullName}`}
         load={() => fetchAdminCaregiverDocument(viewing.profile.id, viewing.doc.type)}
       />
+
+      <CaregiverHistoryModal target={historyTarget} onClose={() => setHistoryTarget(null)} />
 
       <SuspendCaregiverModal
         target={suspendTarget}

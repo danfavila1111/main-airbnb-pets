@@ -4,6 +4,7 @@ const { revokeAllSessions } = require('./session.service')
 const { documentsInclude } = require('./caregiverRequirements.service')
 const { cancelCaregiverBookings } = require('./booking.service')
 const { countByCaregiver } = require('./report.service')
+const { recordDecision } = require('./caregiverHistory.service')
 
 // Estado de revisión de un perfil de cuidador (no se guarda: se deriva de submittedAt/isApproved/rejectedAt;
 // ver services/caregiverRequirements.service.js)
@@ -91,26 +92,33 @@ const findProfile = async (id) => {
   return profile
 }
 
-const approveCaregiver = async (id) => {
+// actorId: el admin que decide (queda en el historial, caregiverHistory.service.js)
+const approveCaregiver = async (id, actorId) => {
   const profile = await findProfile(id)
   if (profile.isApproved) throw new Error('Este cuidador ya está aprobado')
   if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
-  return prisma.caregiverProfile.update({
-    where: { id },
-    // Desde aquí corre el plazo para borrar sus documentos (documentRetention.service.js)
-    data: { isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null }
+  return prisma.$transaction(async (tx) => {
+    await recordDecision(tx, { profileId: id, action: 'APPROVED', actorId })
+    return tx.caregiverProfile.update({
+      where: { id },
+      // Desde aquí corre el plazo para borrar sus documentos (documentRetention.service.js)
+      data: { isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null }
+    })
   })
 }
 
 // Solo se rechazan perfiles en revisión (retirar a uno aprobado afectaría sus reservas)
-const rejectCaregiver = async (id, reason) => {
+const rejectCaregiver = async (id, reason, actorId) => {
   const profile = await findProfile(id)
   if (profile.isApproved) throw new Error('No se puede rechazar un cuidador ya aprobado')
   if (profile.rejectedAt) throw new Error('Este perfil ya fue rechazado')
   if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
-  return prisma.caregiverProfile.update({
-    where: { id },
-    data: { rejectedAt: new Date(), rejectionReason: reason }
+  return prisma.$transaction(async (tx) => {
+    await recordDecision(tx, { profileId: id, action: 'REJECTED', reason, actorId })
+    return tx.caregiverProfile.update({
+      where: { id },
+      data: { rejectedAt: new Date(), rejectionReason: reason }
+    })
   })
 }
 
@@ -128,12 +136,13 @@ const suspensionImpact = async (id) => {
 
 // Retira a un cuidador aprobado: deja de aparecer y no recibe reservas. Sus reservas pendientes y
 // confirmadas se cancelan (las pagadas se reembolsan); las que están en curso siguen hasta la entrega.
-const suspendCaregiver = (id, reason) => prisma.$transaction(async (tx) => {
+const suspendCaregiver = (id, reason, actorId) => prisma.$transaction(async (tx) => {
   const profile = await tx.caregiverProfile.findUnique({ where: { id } })
   if (!profile) throw notFound('Perfil de cuidador no encontrado')
   if (profile.suspendedAt) throw new Error('Este cuidador ya está suspendido')
   if (!profile.isApproved) throw new Error('Solo se puede suspender a un cuidador aprobado')
 
+  await recordDecision(tx, { profileId: id, action: 'SUSPENDED', reason, actorId })
   const updated = await tx.caregiverProfile.update({
     where: { id },
     data: { isApproved: false, suspendedAt: new Date(), suspensionReason: reason }
@@ -143,12 +152,15 @@ const suspendCaregiver = (id, reason) => prisma.$transaction(async (tx) => {
 })
 
 // Vuelve a publicarlo tal como estaba (no pasa por revisión otra vez)
-const reactivateCaregiver = async (id) => {
+const reactivateCaregiver = async (id, actorId) => {
   const profile = await findProfile(id)
   if (!profile.suspendedAt) throw new Error('Este cuidador no está suspendido')
-  return prisma.caregiverProfile.update({
-    where: { id },
-    data: { isApproved: true, suspendedAt: null, suspensionReason: null }
+  return prisma.$transaction(async (tx) => {
+    await recordDecision(tx, { profileId: id, action: 'REACTIVATED', actorId })
+    return tx.caregiverProfile.update({
+      where: { id },
+      data: { isApproved: true, suspendedAt: null, suspensionReason: null }
+    })
   })
 }
 

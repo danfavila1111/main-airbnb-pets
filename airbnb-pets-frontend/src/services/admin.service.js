@@ -12,6 +12,9 @@ export const rejectCaregiver = (id, reason) => api.patch(`/admin/caregivers/${id
 export const getSuspensionImpact = (id) => api.get(`/admin/caregivers/${id}/suspension-impact`).then(r => r.data)
 export const suspendCaregiver = (id, reason) => api.patch(`/admin/caregivers/${id}/suspend`, { reason }).then(r => r.data)
 export const reactivateCaregiver = (id) => api.patch(`/admin/caregivers/${id}/reactivate`).then(r => r.data)
+// Línea de tiempo de la solicitud: [{ id, action, reason, createdAt, actor: { id, fullName, role } | null }]
+export const getCaregiverHistory = (profileId) => api.get(`/admin/caregivers/${profileId}/history`).then(r => r.data)
+
 // Reportes de los dueños. status: 'open' | 'closed'; caregiverId (opcional): solo los de ese cuidador
 export const getAdminReports = (status, caregiverId) =>
   api.get('/admin/reports', { params: { status, ...(caregiverId && { caregiverId }) } }).then(r => r.data)

@@ -1,4 +1,5 @@
 const prisma = require('../config/db')
+const { recordDecision } = require('./caregiverHistory.service')
 
 // Los documentos de verificación (cédula, selfie, antecedentes…) solo se guardan mientras hacen falta:
 // se borran DOCUMENT_RETENTION_DAYS días (30 por defecto) después de que el administrador aprueba
@@ -48,7 +49,8 @@ const purgeExpiredDocuments = async (now = new Date()) => {
   for (const { id } of profiles) {
     await prisma.$transaction([
       prisma.caregiverDocument.deleteMany({ where: { profileId: id } }),
-      prisma.caregiverProfile.update({ where: { id }, data: { documentsPurgedAt: now } })
+      prisma.caregiverProfile.update({ where: { id }, data: { documentsPurgedAt: now } }),
+      recordDecision(prisma, { profileId: id, action: 'DOCUMENTS_PURGED' })
     ])
   }
   return profiles.length
