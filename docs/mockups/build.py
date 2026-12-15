@@ -18,7 +18,7 @@ DESC = {
     'inicio': 'Portada pública: propuesta de valor, tipos de mascota, localidades populares y cifras de la plataforma.',
     'cuidadores': 'Búsqueda de cuidadores aprobados con filtros por localidad, tipo de mascota y precio.',
     'detalle-cuidador': 'Perfil público: galería del espacio, tarifa, mascotas aceptadas, reseñas y botón para reservar.',
-    'login': 'Ingreso con correo y contraseña. El panel izquierdo es oscuro en los dos temas.',
+    'login': 'Ingreso con correo y contraseña, con un panel de bienvenida que sigue el tema.',
     'registro': 'Registro como dueño o cuidador, con validación de contraseña en vivo.',
     'dueno-panel': 'Resumen del dueño: reservas por estado, próximas reservas y accesos rápidos.',
     'dueno-mascotas': 'Mascotas registradas con foto, especie y notas de cuidado.',

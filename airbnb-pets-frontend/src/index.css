@@ -19,6 +19,9 @@
   --accent-green: #10b981;
 
   --tint: 255 255 255;
+  /* Degradado del panel de inicio de sesión / registro (AuthLayout) */
+  --auth-from: #1b0b44;
+  --auth-to: #0a1630;
   --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
   --c-brand-200: 221 214 254; --c-brand-300: 196 181 253; --c-brand-400: 167 139 250;
   --c-red-300: 252 165 165; --c-red-400: 248 113 113;
@@ -42,6 +45,8 @@ html.light {
   --text-secondary: #4b5168;
   --text-muted: #6b7189;
   --tint: 20 20 60;
+  --auth-from: #e9e2ff;
+  --auth-to: #dff1fd;
   --shadow-card: 0 1px 2px rgba(20,20,60,0.06), 0 8px 24px -12px rgba(20,20,60,0.18);
   --c-brand-200: 91 33 182; --c-brand-300: 109 40 217; --c-brand-400: 124 58 237;
   --c-red-300: 185 28 28; --c-red-400: 220 38 38;
