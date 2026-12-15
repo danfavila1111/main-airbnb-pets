@@ -141,8 +141,11 @@ const TEST_CARD = { cardNumber: '4242 4242 4242 4242', holderName: 'Prueba Dueñ
 const mails = (to) => {
   if (!fs.existsSync(OUTBOX)) return []
   return fs.readdirSync(OUTBOX).filter(f => f.endsWith('.json')).sort()
-    .map(f => JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')))
-    .filter(m => !to || m.to === to)
+    .map(f => {
+      // Un correo que se está escribiendo justo ahora aún no es JSON válido: se lee en la siguiente vuelta
+      try { return JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')) } catch { return null }
+    })
+    .filter(m => m && (!to || m.to === to))
 }
 
 // Los avisos se envían después de responder: esperar a que lleguen

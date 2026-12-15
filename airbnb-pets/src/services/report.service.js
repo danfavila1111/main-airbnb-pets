@@ -1,17 +1,19 @@
 const prisma = require('../config/db')
 
-// Reportes: un dueño avisa al equipo de AirbnPets de un problema con el cuidador de una de sus reservas.
+// Reportes: un participante de una reserva avisa al equipo de AirbnPets de un problema con el otro
+// (el dueño reporta al cuidador; el cuidador, al dueño).
 // - Se puede reportar cualquier reserva que no esté pendiente (confirmada, en curso, finalizada o
 //   cancelada: p. ej. un cuidador que aceptó y canceló a última hora) hasta REPORT_WINDOW_DAYS días
 //   después de su fecha de fin. Uno por reserva.
-// - El cuidador no ve los reportes (para evitar represalias); el administrador los resuelve o
-//   descarta con una respuesta que el dueño recibe por correo, y puede suspender al cuidador.
+// - El reportado no ve los reportes (para evitar represalias); el administrador los resuelve o
+//   descarta con una respuesta que quien reportó recibe por correo, y puede suspender al cuidador
+//   o desactivar la cuenta del dueño.
 const REPORT_WINDOW_DAYS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const withStatus = (message, status) => Object.assign(new Error(message), { status })
 
-// ¿Este dueño puede reportar esta reserva? Mismo criterio en el frontend (MyBookings: canReport)
+// ¿Se puede reportar esta reserva? Mismo criterio en el frontend (MyBookings: canReportBooking)
 const reportableReason = (booking, now = Date.now()) => {
   if (booking.status === 'PENDING') return 'Solo puedes reportar reservas que el cuidador aceptó'
   if (now > new Date(booking.endDate).getTime() + REPORT_WINDOW_DAYS * DAY_MS) {
@@ -20,27 +22,29 @@ const reportableReason = (booking, now = Date.now()) => {
   return null
 }
 
-const createReport = async (ownerId, { bookingId, reason, description }) => {
+// role: OWNER (reporta al cuidador) o CAREGIVER (reporta al dueño)
+const createReport = async (userId, role, { bookingId, reason, description }) => {
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } })
-  if (!booking || booking.ownerId !== ownerId) throw withStatus('Reserva no encontrada', 404)
+  const mine = booking && (role === 'OWNER' ? booking.ownerId : booking.caregiverId) === userId
+  if (!mine) throw withStatus('Reserva no encontrada', 404)
   const notAllowed = reportableReason(booking)
   if (notAllowed) throw withStatus(notAllowed, 400)
 
-  const existing = await prisma.report.findUnique({ where: { bookingId_reporterId: { bookingId, reporterId: ownerId } } })
+  const existing = await prisma.report.findUnique({ where: { bookingId_reporterId: { bookingId, reporterId: userId } } })
   if (existing) throw withStatus('Ya reportaste esta reserva. El equipo de AirbnPets lo está revisando.', 400)
 
   return prisma.report.create({
-    data: { bookingId, reporterId: ownerId, reportedId: booking.caregiverId, reason, description },
+    data: { bookingId, reporterId: userId, reportedId: role === 'OWNER' ? booking.caregiverId : booking.ownerId, reason, description },
     select: { id: true, status: true, reason: true, createdAt: true }
   })
 }
 
-// Para el panel: con el dueño, el cuidador (y el estado de su perfil) y la reserva
+// Para el panel: quién reporta, a quién (con su rol y, si es cuidador, el estado de su perfil) y la reserva
 const reportInclude = {
-  reporter: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
+  reporter: { select: { id: true, fullName: true, email: true, avatarUrl: true, role: true } },
   reported: {
     select: {
-      id: true, fullName: true, email: true, avatarUrl: true, isActive: true,
+      id: true, fullName: true, email: true, avatarUrl: true, isActive: true, role: true,
       caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true, submittedAt: true, suspendedAt: true } }
     }
   },
@@ -48,11 +52,11 @@ const reportInclude = {
 }
 
 // status: open (los abiertos, del más antiguo al más nuevo) | closed (resueltos y descartados)
-// caregiverId (opcional): solo los de ese cuidador
-const listReports = ({ status, caregiverId }) => prisma.report.findMany({
+// reportedId (opcional): solo los reportes sobre ese usuario
+const listReports = ({ status, reportedId }) => prisma.report.findMany({
   where: {
     ...(status === 'closed' ? { status: { in: ['RESOLVED', 'DISMISSED'] } } : status === 'open' ? { status: 'OPEN' } : {}),
-    ...(caregiverId && { reportedId: String(caregiverId) })
+    ...(reportedId && { reportedId: String(reportedId) })
   },
   include: reportInclude,
   orderBy: status === 'open' ? { createdAt: 'asc' } : { createdAt: 'desc' },
@@ -70,7 +74,7 @@ const resolveReport = async (id, { outcome, resolution }) => {
   })
 }
 
-// Cuántos reportes tiene cada cuidador: { [userId]: { total, open } }
+// Cuántos reportes ha recibido cada usuario: { [userId]: { total, open } }
 const countByCaregiver = async (userIds) => {
   if (!userIds.length) return {}
   const rows = await prisma.report.groupBy({ by: ['reportedId', 'status'], where: { reportedId: { in: userIds } }, _count: true })

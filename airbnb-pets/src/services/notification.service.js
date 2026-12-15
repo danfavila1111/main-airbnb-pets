@@ -220,14 +220,17 @@ const REPORT_REASON_LABEL = {
   SAFETY: 'El lugar no era seguro',
   MISCONDUCT: 'Comportamiento inapropiado',
   OUTSIDE_PAYMENT: 'Pidió pagos por fuera de AirbnPets',
-  OTHER: 'Otro problema'
+  OTHER: 'Otro problema',
+  UNDISCLOSED_BEHAVIOR: 'La mascota era agresiva y no lo avisó',
+  PET_HEALTH: 'No avisó de un problema de salud de la mascota',
+  LATE_PICKUP: 'No recogió a la mascota a tiempo'
 }
 
 const loadReport = (id) => prisma.report.findUnique({
   where: { id },
   include: {
     reporter: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
-    reported: { select: { fullName: true } },
+    reported: { select: { fullName: true, role: true } },
     booking: { select: { startDate: true, endDate: true, pet: { select: { name: true } } } }
   }
 })
@@ -244,11 +247,13 @@ const notifyAdminsNewReport = (reportId) => {
       await sendEmail({
         to: admin.email,
         subject: `Nuevo reporte sobre ${report.reported.fullName}`,
-        title: 'Un dueño reportó un problema',
+        title: report.reported.role === 'CAREGIVER' ? 'Un dueño reportó a un cuidador' : 'Un cuidador reportó a un dueño',
         paragraphs: [
           `Hola ${firstName(admin.fullName)}, ${report.reporter.fullName} reportó a ${report.reported.fullName} por la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
           `Motivo: ${REPORT_REASON_LABEL[report.reason]}.`,
-          'Revisa el reporte para resolverlo, descartarlo o suspender al cuidador.'
+          report.reported.role === 'CAREGIVER'
+            ? 'Revisa el reporte para resolverlo, descartarlo o suspender al cuidador.'
+            : 'Revisa el reporte para resolverlo, descartarlo o desactivar la cuenta del dueño.'
         ],
         action: { label: 'Revisar reportes', url: `${frontendUrl()}/admin/reports` }
       })
@@ -256,18 +261,18 @@ const notifyAdminsNewReport = (reportId) => {
   })().catch(err => console.error('[aviso nuevo reporte] no se pudo enviar:', err.message))
 }
 
-// Al dueño: su reporte se cerró, con la respuesta del equipo
+// A quien reportó: su reporte se cerró, con la respuesta del equipo
 const notifyReportResolved = (reportId) => {
   (async () => {
     const report = await loadReport(reportId)
-    const owner = report?.reporter
-    if (!owner?.isActive || !owner.isVerified) return
+    const reporter = report?.reporter
+    if (!reporter?.isActive || !reporter.isVerified) return
     await sendEmail({
-      to: owner.email,
+      to: reporter.email,
       subject: `Revisamos tu reporte sobre ${report.reported.fullName}`,
       title: 'Revisamos tu reporte',
       paragraphs: [
-        `Hola ${firstName(owner.fullName)}, gracias por avisarnos de lo que pasó en la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
+        `Hola ${firstName(reporter.fullName)}, gracias por avisarnos de lo que pasó en la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
         `Respuesta del equipo de AirbnPets: ${report.resolution}`
       ],
       action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }

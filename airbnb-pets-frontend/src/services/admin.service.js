@@ -16,9 +16,9 @@ export const reactivateCaregiver = (id) => api.patch(`/admin/caregivers/${id}/re
 // Línea de tiempo de la solicitud: [{ id, action, reason, createdAt, actor: { id, fullName, role } | null }]
 export const getCaregiverHistory = (profileId) => api.get(`/admin/caregivers/${profileId}/history`).then(r => r.data)
 
-// Reportes de los dueños. status: 'open' | 'closed'; caregiverId (opcional): solo los de ese cuidador
-export const getAdminReports = (status, caregiverId) =>
-  api.get('/admin/reports', { params: { status, ...(caregiverId && { caregiverId }) } }).then(r => r.data)
+// Reportes entre dueños y cuidadores. status: 'open' | 'closed'; reportedId (opcional): solo los recibidos por ese usuario
+export const getAdminReports = (status, reportedId) =>
+  api.get('/admin/reports', { params: { status, ...(reportedId && { reportedId }) } }).then(r => r.data)
 // outcome: 'RESOLVED' | 'DISMISSED'; resolution: respuesta que el dueño recibe por correo
 export const resolveReport = (id, outcome, resolution) => api.patch(`/admin/reports/${id}/resolve`, { outcome, resolution }).then(r => r.data)
 export const getAdminUsers = (params) => api.get('/admin/users', { params }).then(r => r.data)

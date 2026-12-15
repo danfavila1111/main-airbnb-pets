@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Ban, CalendarDays, Check, Mail, RefreshCw, X } from 'lucide-react'
+import { ArrowRight, Ban, CalendarDays, Check, Mail, RefreshCw, UserX, X } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
-import { Alert, Avatar, Badge, Button, Card, EmptyState, Modal, Skeleton, Textarea } from '../../components/ui'
+import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea } from '../../components/ui'
 import SuspendCaregiverModal from '../../components/admin/SuspendCaregiverModal'
 import { useToast } from '../../context/ToastContext'
 import { useSocketEvent } from '../../context/SocketContext'
-import { getAdminReports, resolveReport } from '../../services/admin.service'
-import { BOOKING_STATUS, REPORT_REASON_LABEL, REPORT_STATUS, SPECIES_MAP, reviewStatus } from '../../constants'
+import { getAdminReports, resolveReport, setUserActive } from '../../services/admin.service'
+import { BOOKING_STATUS, REPORT_REASON_LABEL, REPORT_STATUS, ROLE_LABEL, SPECIES_MAP, reviewStatus } from '../../constants'
 import { firstName, formatDate, getErrorMessage, getFieldErrors } from '../../utils/format'
 
 const TABS = [
@@ -38,9 +38,11 @@ const Person = ({ title, user, children }) => (
   </div>
 )
 
-const ReportCard = ({ report: r, onResolve, onSuspend, onFilter }) => {
+const ReportCard = ({ report: r, onResolve, onSuspend, onDeactivate, onFilter }) => {
   const st = REPORT_STATUS[r.status]
-  const profileStatus = reviewStatus(r.reported.caregiverProfile)
+  // Solo los cuidadores tienen perfil que suspender; a un dueño se le desactiva la cuenta
+  const profileStatus = r.reported.caregiverProfile ? reviewStatus(r.reported.caregiverProfile) : null
+  const reportedIsOwner = r.reported.role === 'OWNER'
   const pet = r.booking.pet
   return (
     <Card>
@@ -51,8 +53,8 @@ const ReportCard = ({ report: r, onResolve, onSuspend, onFilter }) => {
       </div>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-        <Person title="Lo reporta" user={r.reporter} />
-        <Person title="Cuidador reportado" user={r.reported}>
+        <Person title={`Lo reporta · ${ROLE_LABEL[r.reporter.role]}`} user={r.reporter} />
+        <Person title={`Reportado · ${ROLE_LABEL[r.reported.role]}`} user={r.reported}>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {profileStatus && <Badge tone={PROFILE_BADGE[profileStatus].tone}>{PROFILE_BADGE[profileStatus].label}</Badge>}
             {!r.reported.isActive && <Badge tone="danger">Cuenta desactivada</Badge>}
@@ -73,7 +75,7 @@ const ReportCard = ({ report: r, onResolve, onSuspend, onFilter }) => {
       {r.status !== 'OPEN' && (
         <p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm text-soft">
           <span className="font-semibold text-fg">{r.status === 'RESOLVED' ? 'Resuelto' : 'Descartado'} el {formatDate(r.resolvedAt)}.</span>{' '}
-          Respuesta al dueño: {r.resolution}
+          Respuesta a quien reportó: {r.resolution}
         </p>
       )}
 
@@ -83,6 +85,9 @@ const ReportCard = ({ report: r, onResolve, onSuspend, onFilter }) => {
           <Button variant="ghost" size="sm" leftIcon={X} onClick={() => onResolve(r, 'DISMISSED')}>Descartar</Button>
           {profileStatus === 'approved' && (
             <Button variant="danger-ghost" size="sm" leftIcon={Ban} onClick={() => onSuspend(r)}>Suspender cuidador</Button>
+          )}
+          {reportedIsOwner && r.reported.isActive && (
+            <Button variant="danger-ghost" size="sm" leftIcon={UserX} onClick={() => onDeactivate(r)}>Desactivar cuenta del dueño</Button>
           )}
         </div>
       )}
@@ -99,16 +104,18 @@ const AdminReports = () => {
   const toast = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = TABS.some(t => t.key === searchParams.get('status')) ? searchParams.get('status') : 'open'
-  const caregiverId = searchParams.get('caregiver') || ''
+  const userId = searchParams.get('user') || ''
   const setParams = (next) => {
-    const params = { ...(next.status !== 'open' && { status: next.status }), ...(next.caregiver && { caregiver: next.caregiver }) }
+    const params = { ...(next.status !== 'open' && { status: next.status }), ...(next.user && { user: next.user }) }
     setSearchParams(params, { replace: true })
   }
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [caregiverName, setCaregiverName] = useState('')
+  const [userName, setUserName] = useState('')
+  const [deactivateTarget, setDeactivateTarget] = useState(null)
+  const [deactivating, setDeactivating] = useState(false)
 
   const [resolveTarget, setResolveTarget] = useState(null)
   const [resolution, setResolution] = useState('')
@@ -120,9 +127,9 @@ const AdminReports = () => {
     setLoading(true)
     setError('')
     try {
-      const list = await getAdminReports(tab, caregiverId)
+      const list = await getAdminReports(tab, userId)
       setItems(list)
-      if (caregiverId && list[0]) setCaregiverName(list[0].reported.fullName)
+      if (userId && list[0]) setUserName(list[0].reported.fullName)
     } catch (err) {
       setError(getErrorMessage(err, 'No pudimos cargar los reportes'))
     } finally {
@@ -130,7 +137,7 @@ const AdminReports = () => {
     }
   }
 
-  useEffect(() => { load() }, [tab, caregiverId])
+  useEffect(() => { load() }, [tab, userId])
 
   // Llegó un reporte mientras el admin está en la página
   useSocketEvent('report_created', () => {
@@ -155,7 +162,7 @@ const AdminReports = () => {
     try {
       await resolveReport(resolveTarget.report.id, resolveTarget.outcome, text)
       setItems(list => list.filter(r => r.id !== resolveTarget.report.id))
-      toast.success(resolveTarget.outcome === 'RESOLVED' ? 'Reporte resuelto; le avisamos al dueño' : 'Reporte descartado; le avisamos al dueño')
+      toast.success(resolveTarget.outcome === 'RESOLVED' ? 'Reporte resuelto; le avisamos a quien reportó' : 'Reporte descartado; le avisamos a quien reportó')
       setResolveTarget(null)
     } catch (err) {
       setResolveError(getFieldErrors(err).resolution || getErrorMessage(err, 'No se pudo cerrar el reporte'))
@@ -174,12 +181,29 @@ const AdminReports = () => {
     openResolve(report, 'RESOLVED', `Suspendimos a ${firstName(report.reported.fullName)} de AirbnPets. Gracias por avisarnos.`)
   }
 
+  // Desactivar la cuenta de un dueño reportado: cierra sus sesiones (y se propone cerrar el reporte)
+  const handleDeactivate = async () => {
+    const report = deactivateTarget
+    setDeactivating(true)
+    try {
+      await setUserActive(report.reported.id, false)
+      setItems(list => list.map(r => (r.reported.id === report.reported.id ? { ...r, reported: { ...r.reported, isActive: false } } : r)))
+      toast.success(`Desactivamos la cuenta de ${firstName(report.reported.fullName)}`)
+      setDeactivateTarget(null)
+      openResolve(report, 'RESOLVED', `Desactivamos la cuenta de ${firstName(report.reported.fullName)} en AirbnPets. Gracias por avisarnos.`)
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'No se pudo desactivar la cuenta'))
+    } finally {
+      setDeactivating(false)
+    }
+  }
+
   const current = TABS.find(t => t.key === tab)
   const copy = resolveTarget && RESOLVE_COPY[resolveTarget.outcome]
 
   return (
     <AppLayout>
-      <PageHeader title="Reportes" description="Problemas que los dueños reportaron sobre sus cuidadores. El cuidador no ve los reportes." />
+      <PageHeader title="Reportes" description="Problemas que dueños y cuidadores reportaron sobre la otra persona de una reserva. El reportado no ve los reportes." />
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div role="tablist" className="inline-flex gap-1 rounded-xl border border-line bg-card p-1">
@@ -188,7 +212,7 @@ const AdminReports = () => {
               key={t.key}
               role="tab"
               aria-selected={tab === t.key}
-              onClick={() => setParams({ status: t.key, caregiver: caregiverId })}
+              onClick={() => setParams({ status: t.key, user: userId })}
               className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition ${
                 tab === t.key ? 'bg-brand-600 text-white shadow-glow' : 'text-soft hover:bg-tint/5 hover:text-fg'
               }`}
@@ -197,9 +221,9 @@ const AdminReports = () => {
             </button>
           ))}
         </div>
-        {caregiverId && (
+        {userId && (
           <span className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 text-sm text-soft">
-            Reportes de {caregiverName || 'este cuidador'}
+            Reportes sobre {userName || 'este usuario'}
             <button type="button" onClick={() => setParams({ status: tab })} aria-label="Quitar filtro" className="text-muted hover:text-fg">
               <X className="h-4 w-4" />
             </button>
@@ -218,8 +242,8 @@ const AdminReports = () => {
         <EmptyState
           icon={tab === 'open' ? '✅' : '🗂️'}
           title={tab === 'open' ? '¡Todo al día!' : 'Nada por aquí'}
-          description={caregiverId ? 'Este cuidador no tiene reportes en esta pestaña.' : current.empty}
-          action={caregiverId && <Button variant="secondary" size="sm" onClick={() => setParams({ status: tab })}>Ver todos los reportes</Button>}
+          description={userId ? 'No tiene reportes en esta pestaña.' : current.empty}
+          action={userId && <Button variant="secondary" size="sm" onClick={() => setParams({ status: tab })}>Ver todos los reportes</Button>}
         />
       ) : (
         <div className="space-y-4">
@@ -229,7 +253,8 @@ const AdminReports = () => {
               report={r}
               onResolve={openResolve}
               onSuspend={(report) => setSuspendTarget({ profileId: report.reported.caregiverProfile.id, fullName: report.reported.fullName, report })}
-              onFilter={(user) => { setCaregiverName(user.fullName); setParams({ status: tab, caregiver: user.id }) }}
+              onDeactivate={setDeactivateTarget}
+              onFilter={(user) => { setUserName(user.fullName); setParams({ status: tab, user: user.id }) }}
             />
           ))}
         </div>
@@ -238,6 +263,17 @@ const AdminReports = () => {
       <p className="mt-6 text-xs text-muted">
         ¿Necesitas ver su perfil y documentos? Ve a <Link to="/admin/caregivers?status=approved" className="font-semibold text-brand-300 hover:underline">Revisión de cuidadores <ArrowRight className="inline h-3 w-3" /></Link>
       </p>
+
+      <ConfirmDialog
+        open={!!deactivateTarget}
+        onClose={() => setDeactivateTarget(null)}
+        onConfirm={handleDeactivate}
+        loading={deactivating}
+        tone="danger"
+        title="¿Desactivar la cuenta de este dueño?"
+        description={deactivateTarget && `${deactivateTarget.reported.fullName} no podrá iniciar sesión ni hacer reservas y se cerrarán sus sesiones abiertas. Puedes reactivarla desde Usuarios.`}
+        confirmLabel="Desactivar cuenta"
+      />
 
       <SuspendCaregiverModal
         target={suspendTarget}
@@ -251,7 +287,7 @@ const AdminReports = () => {
         onClose={() => setResolveTarget(null)}
         closeDisabled={resolving}
         title={copy?.title}
-        description={resolveTarget && `${resolveTarget.report.reporter.fullName} recibirá esta respuesta por correo. El cuidador no la ve.`}
+        description={resolveTarget && `${resolveTarget.report.reporter.fullName} recibirá esta respuesta por correo. ${resolveTarget.report.reported.fullName} no la ve.`}
         size="sm"
         footer={
           <>
@@ -262,7 +298,7 @@ const AdminReports = () => {
       >
         <form id="resolve-form" onSubmit={handleResolve} noValidate>
           <Textarea
-            label="Respuesta para el dueño"
+            label="Respuesta para quien reportó"
             required
             value={resolution}
             onChange={e => { setResolution(e.target.value); setResolveError('') }}

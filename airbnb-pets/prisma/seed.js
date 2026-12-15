@@ -219,6 +219,11 @@ const main = async () => {
           ['caregiver', 'Hoy estuvo muy activo, le di un rato en el jardín.', 60],
         ],
       },
+      // Completada con un reporte del cuidador sobre el dueño
+      {
+        owner: c3, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Kiwi', from: -9, to: -7, status: 'COMPLETED',
+        report: { by: 'caregiver', reason: 'LATE_PICKUP', description: 'El dueño recogió a Kiwi un día y medio después de lo acordado y no respondía el teléfono.' },
+      },
       // Cancelada
       { owner: c3, caregiver: cg3, cgEmail: 'cuidador3@prueba.com', pet: 'Kiwi', from: 5, to: 8, status: 'CANCELLED', cancellationReason: 'Cambio de planes de viaje' },
     ]
@@ -258,7 +263,9 @@ const main = async () => {
       }
       if (b.report) {
         await prisma.report.create({
-          data: { bookingId: booking.id, reporterId: b.owner.id, reportedId: b.caregiver.id, ...b.report },
+          data: b.report.by === 'caregiver'
+            ? { bookingId: booking.id, reporterId: b.caregiver.id, reportedId: b.owner.id, reason: b.report.reason, description: b.report.description }
+            : { bookingId: booking.id, reporterId: b.owner.id, reportedId: b.caregiver.id, reason: b.report.reason, description: b.report.description },
         })
       }
       if (b.review) {

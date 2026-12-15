@@ -10,7 +10,7 @@ import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyStat
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
 import { createReport } from '../services/reports.service'
-import { BOOKING_STATUS, REPORT_REASONS, REPORT_STATUS, REPORT_WINDOW_DAYS } from '../constants'
+import { BOOKING_STATUS, REPORT_STATUS, REPORT_WINDOW_DAYS, reportReasonsFor } from '../constants'
 import { formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel, nightsBetween, plural } from '../utils/format'
 
 const TABS = [
@@ -59,8 +59,8 @@ const Lifecycle = ({ status }) => {
 
 const hasStarted = (b) => new Date(b.startDate).getTime() <= Date.now()
 const isPaid = (b) => b.payment?.status === 'APPROVED'
-// El dueño puede reportar al cuidador si la reserva no está pendiente, hasta REPORT_WINDOW_DAYS días
-// después de su fin y una sola vez (mismo criterio que el backend: report.service.js)
+// Dueño y cuidador pueden reportarse si la reserva no está pendiente, hasta REPORT_WINDOW_DAYS días
+// después de su fin y una sola vez cada uno (mismo criterio que el backend: report.service.js)
 const canReportBooking = (b) => b.status !== 'PENDING' && !b.reports?.length
   && Date.now() <= new Date(b.endDate).getTime() + REPORT_WINDOW_DAYS * 86400000
 
@@ -112,8 +112,8 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
   const waitingStart = !isOwner && b.status === 'CONFIRMED' && !hasStarted(b) && isPaid(b)
   const canComplete = !isOwner && b.status === 'ACTIVE'
   const canReview = isOwner && b.status === 'COMPLETED' && !b.review
-  const canReport = isOwner && canReportBooking(b)
-  const report = isOwner && b.reports?.[0]
+  const canReport = canReportBooking(b)
+  const report = b.reports?.[0]
   const showContact = ['CONFIRMED', 'ACTIVE'].includes(b.status) && other?.phone
 
   return (
@@ -520,7 +520,7 @@ const MyBookings = () => {
         onClose={() => setReportTarget(null)}
         closeDisabled={reporting}
         title="Reportar un problema"
-        description={reportTarget && `Cuéntanos qué pasó con ${reportTarget.caregiver?.fullName} en la reserva de ${reportTarget.pet?.name}.`}
+        description={reportTarget && `Cuéntanos qué pasó con ${(isOwner ? reportTarget.caregiver : reportTarget.owner)?.fullName} en la reserva de ${reportTarget.pet?.name}.`}
         size="sm"
         footer={
           <>
@@ -531,7 +531,7 @@ const MyBookings = () => {
       >
         <form id="report-form" onSubmit={handleReport} noValidate className="space-y-4">
           {reportErrors.form && <Alert>{reportErrors.form}</Alert>}
-          <Alert tone="info">Si tu mascota corre peligro en este momento, llama primero a la Línea 123.</Alert>
+          <Alert tone="info">{isOwner ? 'Si tu mascota corre peligro en este momento' : 'Si tú o la mascota corren peligro en este momento'}, llama primero a la Línea 123.</Alert>
           <Select
             label="Motivo"
             required
@@ -540,20 +540,20 @@ const MyBookings = () => {
             error={reportErrors.reason}
           >
             <option value="">Selecciona el motivo</option>
-            {REPORT_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+            {reportReasonsFor(isOwner ? 'OWNER' : 'CAREGIVER').map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </Select>
           <Textarea
             label="¿Qué pasó?"
             required
             value={reportForm.description}
             onChange={e => { setReportForm(f => ({ ...f, description: e.target.value })); setReportErrors(er => ({ ...er, description: null, form: null })) }}
-            placeholder="Describe lo que pasó, cuándo y cómo afectó a tu mascota."
+            placeholder={isOwner ? 'Describe lo que pasó, cuándo y cómo afectó a tu mascota.' : 'Describe lo que pasó, cuándo y cómo afectó el cuidado.'}
             rows={5}
             maxLength={1000}
             error={reportErrors.description}
           />
           <p className="flex items-center gap-2 text-xs text-muted">
-            <ShieldAlert className="h-4 w-4 shrink-0" /> El cuidador no verá tu reporte. Solo lo revisa el equipo de AirbnPets.
+            <ShieldAlert className="h-4 w-4 shrink-0" /> {isOwner ? 'El cuidador' : 'El dueño'} no verá tu reporte. Solo lo revisa el equipo de AirbnPets.
           </p>
         </form>
       </Modal>

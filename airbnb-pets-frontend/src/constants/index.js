@@ -61,16 +61,21 @@ export const needsReupload = (profile, type) => {
   return !!doc && new Date(doc.uploadedAt) <= new Date(profile.rejectedAt)
 }
 
-// Reportes de un dueño sobre un cuidador (mismos motivos que el backend: validations/report.validation.js)
+// Reportes entre dueño y cuidador. roles: quién puede elegir el motivo
+// (mismos que el backend: validations/report.validation.js, REPORT_REASONS_BY_ROLE)
 export const REPORT_REASONS = [
-  { value: 'MISTREATMENT', label: 'Maltrato o descuido de la mascota' },
-  { value: 'NO_SHOW', label: 'No se presentó o canceló a última hora' },
-  { value: 'SAFETY', label: 'El lugar no era seguro' },
-  { value: 'MISCONDUCT', label: 'Comportamiento inapropiado' },
-  { value: 'OUTSIDE_PAYMENT', label: 'Pidió pagos por fuera de AirbnPets' },
-  { value: 'OTHER', label: 'Otro problema' },
+  { value: 'MISTREATMENT', label: 'Maltrato o descuido de la mascota', roles: ['OWNER'] },
+  { value: 'UNDISCLOSED_BEHAVIOR', label: 'La mascota era agresiva y no lo avisó', roles: ['CAREGIVER'] },
+  { value: 'PET_HEALTH', label: 'No avisó de un problema de salud de la mascota', roles: ['CAREGIVER'] },
+  { value: 'LATE_PICKUP', label: 'No recogió a la mascota a tiempo', roles: ['CAREGIVER'] },
+  { value: 'NO_SHOW', label: 'No se presentó o canceló a última hora', roles: ['OWNER', 'CAREGIVER'] },
+  { value: 'SAFETY', label: 'El lugar no era seguro', roles: ['OWNER'] },
+  { value: 'MISCONDUCT', label: 'Comportamiento inapropiado', roles: ['OWNER', 'CAREGIVER'] },
+  { value: 'OUTSIDE_PAYMENT', label: 'Pidió pagos por fuera de AirbnPets', roles: ['OWNER', 'CAREGIVER'] },
+  { value: 'OTHER', label: 'Otro problema', roles: ['OWNER', 'CAREGIVER'] },
 ]
 export const REPORT_REASON_LABEL = Object.fromEntries(REPORT_REASONS.map(r => [r.value, r.label]))
+export const reportReasonsFor = (role) => REPORT_REASONS.filter(r => r.roles.includes(role))
 export const REPORT_STATUS = {
   OPEN: { label: 'En revisión', tone: 'warning' },
   RESOLVED: { label: 'Resuelto', tone: 'success' },

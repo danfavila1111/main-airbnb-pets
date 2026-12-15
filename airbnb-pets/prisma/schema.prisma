@@ -310,8 +310,9 @@ enum CaregiverDocumentType {
   CERTIFICATE
 }
 
-// Reportes de un dueño sobre el cuidador de una de sus reservas (services/report.service.js).
-// El cuidador no los ve; el administrador los resuelve o descarta con una respuesta para el dueño.
+// Reportes entre los participantes de una reserva (services/report.service.js): el dueño reporta al
+// cuidador o el cuidador al dueño. El reportado no los ve; el administrador los resuelve o descarta
+// con una respuesta para quien reportó.
 model Report {
   id           String       @id @default(uuid())
   bookingId    String       @map("booking_id")
@@ -341,6 +342,9 @@ enum ReportReason {
   MISCONDUCT
   OUTSIDE_PAYMENT
   OTHER
+  UNDISCLOSED_BEHAVIOR
+  LATE_PICKUP
+  PET_HEALTH
 }
 
 enum ReportStatus {

@@ -118,7 +118,7 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, 
           <h3 className="text-base font-semibold text-fg">{p.user.fullName}</h3>
           {!p.user.isActive && <Badge tone="danger">Cuenta desactivada</Badge>}
           {p.reports?.total > 0 && (
-            <Link to={`/admin/reports?caregiver=${p.user.id}${p.reports.open ? '' : '&status=closed'}`} className="inline-flex" title="Ver sus reportes">
+            <Link to={`/admin/reports?user=${p.user.id}${p.reports.open ? '' : '&status=closed'}`} className="inline-flex" title="Ver sus reportes">
               <Badge tone={p.reports.open ? 'danger' : 'neutral'}>
                 <Flag className="h-3 w-3" />
                 {p.reports.total} reporte{p.reports.total === 1 ? '' : 's'}{p.reports.open ? ` · ${p.reports.open} abierto${p.reports.open === 1 ? '' : 's'}` : ''}

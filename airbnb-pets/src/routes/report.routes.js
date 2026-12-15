@@ -4,7 +4,7 @@ const { authenticate, authorize } = require('../middlewares/auth.middleware')
 
 const router = express.Router()
 
-// Solo los dueños reportan (al cuidador de una de sus reservas)
-router.post('/', authenticate, authorize('OWNER'), createReport)
+// Reportan los participantes de una reserva: el dueño al cuidador y el cuidador al dueño
+router.post('/', authenticate, authorize('OWNER', 'CAREGIVER'), createReport)
 
 module.exports = router

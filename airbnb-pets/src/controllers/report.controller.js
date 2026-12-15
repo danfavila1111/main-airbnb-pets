@@ -4,11 +4,11 @@ const { notifyAdminsNewReport, notifyReportResolved } = require('../services/not
 const { emitToAdmins } = require('../socket')
 const { handleError } = require('../utils/errors')
 
-// El dueño reporta un problema con el cuidador de una de sus reservas
+// Un participante reporta un problema con el otro (dueño → cuidador o cuidador → dueño)
 const createReport = async (req, res) => {
   try {
-    const data = createReportSchema.parse(req.body || {})
-    const report = await reportService.createReport(req.user.id, data)
+    const data = createReportSchema(req.user.role).parse(req.body || {})
+    const report = await reportService.createReport(req.user.id, req.user.role, data)
     res.status(201).json(report)
     emitToAdmins('report_created', { id: report.id })
     notifyAdminsNewReport(report.id)
@@ -21,7 +21,7 @@ const createReport = async (req, res) => {
 const listReports = async (req, res) => {
   try {
     const status = ['open', 'closed'].includes(req.query.status) ? req.query.status : 'open'
-    res.json(await reportService.listReports({ status, caregiverId: req.query.caregiverId }))
+    res.json(await reportService.listReports({ status, reportedId: req.query.reportedId }))
   } catch (error) {
     handleError(res, error)
   }

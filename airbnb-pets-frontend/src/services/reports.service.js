@@ -1,4 +1,4 @@
 import api from './api'
 
-// El dueño reporta un problema con el cuidador de una de sus reservas
+// Un participante reporta al otro: el dueño al cuidador o el cuidador al dueño
 export const createReport = (data) => api.post('/reports', data).then(r => r.data)
