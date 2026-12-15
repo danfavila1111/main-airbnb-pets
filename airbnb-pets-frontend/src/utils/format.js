@@ -43,9 +43,19 @@ export const plural = (n, singular, pluralForm = `${singular}s`) => `${n} ${n ==
 export const memberSince = (date) =>
   new Date(date).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })
 
+// Sin respuesta, o una respuesta del proxy de Vite / pasarela sin cuerpo (el backend siempre manda
+// { error } en sus 500): el servidor no está disponible
+const serverUnreachable = (error) => {
+  const res = error?.response
+  if (!res) return true
+  const data = res.data
+  const empty = data == null || data === '' || (data instanceof Blob ? data.size === 0 : typeof data === 'object' && !data.error)
+  return [502, 503, 504].includes(res.status) || (res.status === 500 && empty)
+}
+
 // Extrae el mensaje de error que devuelve el backend
 export const getErrorMessage = (error, fallback = 'Ocurrió un error inesperado') => {
-  if (!error?.response) return 'No se pudo conectar con el servidor. Revisa tu conexión.'
+  if (serverUnreachable(error)) return 'No se pudo conectar con el servidor. Revisa tu conexión o inténtalo en un momento.'
   return error.response.data?.error || fallback
 }
 
