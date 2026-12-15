@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle, LayoutDashboard, ShieldCheck, Users, Flag } from 'lucide-react'
+import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle, LayoutDashboard, ShieldCheck, Users, Flag, Heart } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../context/SocketContext'
 import { ROLE_LABEL, homeFor } from '../../constants'
@@ -20,9 +20,9 @@ const navFor = (role) => role === 'ADMIN' ? ADMIN_NAV : [
   { label: 'Inicio', icon: Home, to: '/dashboard' },
   { label: role === 'CAREGIVER' ? 'Solicitudes' : 'Mis reservas', icon: CalendarDays, to: '/my-bookings' },
   { label: 'Mensajes', icon: MessageCircle, to: '/messages', badgeKey: 'unread' },
-  role === 'OWNER'
-    ? { label: 'Mis mascotas', icon: PawPrint, to: '/my-pets' }
-    : { label: 'Mi perfil de cuidador', icon: Sparkles, to: '/caregiver-profile' },
+  ...(role === 'OWNER'
+    ? [{ label: 'Mis mascotas', icon: PawPrint, to: '/my-pets' }, { label: 'Favoritos', icon: Heart, to: '/favorites' }]
+    : [{ label: 'Mi perfil de cuidador', icon: Sparkles, to: '/caregiver-profile' }]),
   { label: 'Buscar cuidadores', icon: Search, to: '/caregivers' },
 ]
 

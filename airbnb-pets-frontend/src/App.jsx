@@ -21,6 +21,8 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import DevEmails from './pages/DevEmails'
 import VerifyEmail from './pages/VerifyEmail'
+import Favorites from './pages/Favorites'
+import { FavoritesProvider } from './context/FavoritesContext'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -34,6 +36,7 @@ function App() {
       <ToastProvider>
         <AuthProvider>
           <SocketProvider>
+          <FavoritesProvider>
           <ScrollToTop />
           <Routes>
             {/* Públicas */}
@@ -59,6 +62,7 @@ function App() {
 
             {/* Solo OWNER */}
             <Route path="/my-pets" element={<ProtectedRoute roles={['OWNER']}><MyPets /></ProtectedRoute>} />
+            <Route path="/favorites" element={<ProtectedRoute roles={['OWNER']}><Favorites /></ProtectedRoute>} />
 
             {/* Solo CAREGIVER */}
             <Route path="/caregiver-profile" element={<ProtectedRoute roles={['CAREGIVER']}><CaregiverProfile /></ProtectedRoute>} />
@@ -73,6 +77,7 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           <ChatbotWidget />
+          </FavoritesProvider>
           </SocketProvider>
         </AuthProvider>
       </ToastProvider>

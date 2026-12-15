@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, Users, CalendarDays, Star, ShieldCheck, PawPrint, Ch
 import { useAuth } from '../context/AuthContext'
 import EmailVerificationBanner from '../components/EmailVerificationBanner'
 import PhotoGallery from '../components/PhotoGallery'
+import FavoriteButton from '../components/FavoriteButton'
 import AvailabilityCalendar, { rangeHasUnavailable } from '../components/AvailabilityCalendar'
 import { useToast } from '../context/ToastContext'
 import { AdaptiveLayout } from '../components/layout/PublicLayout'
@@ -268,6 +269,7 @@ const CaregiverDetail = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold text-fg">{caregiver.user?.fullName}</h1>
                     <Badge tone="success"><ShieldCheck className="h-3 w-3" /> Verificado</Badge>
+                    <FavoriteButton profileId={caregiver.id} name={caregiver.user?.fullName} withLabel className="sm:ml-auto" />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
                     <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{locationLabel(caregiver)}</span>

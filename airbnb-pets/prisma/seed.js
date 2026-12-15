@@ -163,6 +163,11 @@ const main = async () => {
     }
   }
 
+  // Favoritos: cliente1 guardó a cuidador2
+  const favProfile = await prisma.caregiverProfile.findUnique({ where: { userId: caregivers['cuidador2@prueba.com'].id } })
+  await prisma.favorite.deleteMany({ where: { userId: { in: Object.values(owners).map(u => u.id) } } })
+  await prisma.favorite.create({ data: { userId: owners['cliente1@prueba.com'].id, profileId: favProfile.id } })
+
   // Reservas de ejemplo en cada estado del ciclo
   const ownerIds = Object.values(owners).map(u => u.id)
   const seedBookings = { ownerId: { in: ownerIds } }

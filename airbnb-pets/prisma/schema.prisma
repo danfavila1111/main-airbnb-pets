@@ -34,6 +34,7 @@ model User {
   reportsMade      Report[] @relation("ReportsMade")
   reportsReceived  Report[] @relation("ReportsReceived")
   caregiverDecisions CaregiverDecision[]
+  favorites        Favorite[]
 
   @@map("users")
 }
@@ -78,6 +79,7 @@ model CaregiverProfile {
   documents CaregiverDocument[]
   decisions CaregiverDecision[]
   unavailability CaregiverUnavailability[]
+  favoritedBy    Favorite[]
 
   @@map("caregiver_profiles")
 }
@@ -397,4 +399,17 @@ model CaregiverUnavailability {
 
   @@index([profileId, startDate])
   @@map("caregiver_unavailability")
+}
+
+// Cuidadores de confianza que un dueño guardó (services/favorite.service.js)
+model Favorite {
+  userId    String   @map("user_id")
+  profileId String   @map("profile_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([userId, profileId])
+  @@map("favorites")
 }
