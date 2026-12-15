@@ -8,5 +8,9 @@ export const approveCaregiver = (id) => api.patch(`/admin/caregivers/${id}/appro
 export const fetchAdminCaregiverDocument = (profileId, type) =>
   api.get(`/admin/caregivers/${profileId}/documents/${type}`, { responseType: 'blob' }).then(r => r.data)
 export const rejectCaregiver = (id, reason) => api.patch(`/admin/caregivers/${id}/reject`, { reason }).then(r => r.data)
+// Suspender a un cuidador aprobado: primero se consulta qué reservas se cancelarían
+export const getSuspensionImpact = (id) => api.get(`/admin/caregivers/${id}/suspension-impact`).then(r => r.data)
+export const suspendCaregiver = (id, reason) => api.patch(`/admin/caregivers/${id}/suspend`, { reason }).then(r => r.data)
+export const reactivateCaregiver = (id) => api.patch(`/admin/caregivers/${id}/reactivate`).then(r => r.data)
 export const getAdminUsers = (params) => api.get('/admin/users', { params }).then(r => r.data)
 export const setUserActive = (id, isActive) => api.patch(`/admin/users/${id}/status`, { isActive }).then(r => r.data)

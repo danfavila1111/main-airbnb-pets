@@ -74,6 +74,18 @@ const BOOKING_EMAILS = {
         : { label: 'Buscar otro cuidador', url: `${frontendUrl()}/caregivers` }
     }
   },
+  // Cancelada por AirbnPets al suspender al cuidador (solo se avisa al dueño)
+  cancelledByPlatform: (b, { refunded }) => ({
+    to: 'owner',
+    subject: `Reserva cancelada: ${b.pet.name} ${dates(b)}`,
+    title: 'Cancelamos tu reserva',
+    paragraphs: [
+      `Cancelamos la reserva de ${b.pet.name} con ${b.caregiver.fullName} ${dates(b)}: el cuidador ya no está disponible en AirbnPets.`,
+      ...(refunded ? [`Te reembolsamos el pago completo: ${formatCOP(b.payment?.amount ?? b.totalPrice)}.`] : []),
+      'Lamentamos el inconveniente. Busca otro cuidador disponible en esas fechas.'
+    ],
+    action: { label: 'Buscar otro cuidador', url: `${frontendUrl()}/caregivers` }
+  }),
   paid: (b) => ({
     to: 'caregiver',
     subject: `Pago recibido: ${b.pet.name} ${dates(b)}`,
@@ -116,40 +128,87 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
   await sendEmail({ to: recipient.email, ...mail })
 }
 
-// event: created | confirmed | rejected | cancelled | paid | started | completed
+// event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed
 const notifyBooking = (event, bookingId, extra) => {
   sendBookingEmail(event, bookingId, extra)
     .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))
 }
 
-// Resultado de la revisión del perfil de cuidador (panel de administración)
-const notifyCaregiverReview = (userId, { approved, reason }) => {
+// Correos al cuidador sobre su perfil (panel de administración).
+// status: approved | rejected | suspended | reactivated
+const REVIEW_EMAILS = {
+  approved: (name) => ({
+    subject: '¡Tu perfil de cuidador fue aprobado!',
+    title: '¡Ya apareces en AirbnPets! 🎉',
+    paragraphs: [
+      `Hola ${name}, revisamos tu perfil de cuidador y lo aprobamos.`,
+      'Desde ahora apareces en las búsquedas de los dueños de Bogotá y puedes recibir solicitudes.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  rejected: (name, { reason }) => ({
+    subject: 'Tu perfil de cuidador necesita cambios',
+    title: 'Tu perfil no fue aprobado todavía',
+    paragraphs: [
+      `Hola ${name}, revisamos tu solicitud de cuidador y necesita algunos cambios.`,
+      `Motivo: ${reason}`,
+      'Corrige lo necesario (puedes cambiar tus documentos) y pulsa "Enviar de nuevo a revisión".'
+    ],
+    action: { label: 'Corregir mi solicitud', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  suspended: (name, { reason, cancelledCount }) => ({
+    subject: 'Tu perfil de cuidador fue suspendido',
+    title: 'Suspendimos tu perfil de cuidador',
+    paragraphs: [
+      `Hola ${name}, suspendimos tu perfil de cuidador en AirbnPets: ya no apareces en las búsquedas ni puedes recibir solicitudes.`,
+      `Motivo: ${reason}`,
+      ...(cancelledCount ? [`Cancelamos ${cancelledCount === 1 ? 'tu reserva pendiente o confirmada' : `tus ${cancelledCount} reservas pendientes o confirmadas`} y avisamos a los dueños.`] : []),
+      'Si tienes una mascota a tu cargo en este momento, termina ese cuidado y entrégala como estaba acordado.',
+      'Si crees que es un error, responde a este correo.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  reactivated: (name) => ({
+    subject: 'Tu perfil de cuidador está activo de nuevo',
+    title: 'Volviste a AirbnPets 🐾',
+    paragraphs: [
+      `Hola ${name}, reactivamos tu perfil de cuidador.`,
+      'Ya apareces de nuevo en las búsquedas y puedes recibir solicitudes.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  })
+}
+
+const notifyCaregiverReview = (userId, { status, ...extra }) => {
   (async () => {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true, isVerified: true } })
     if (!user?.isActive || !user.isVerified) return
-    await sendEmail(approved
-      ? {
-          to: user.email,
-          subject: '¡Tu perfil de cuidador fue aprobado!',
-          title: '¡Ya apareces en AirbnPets! 🎉',
-          paragraphs: [
-            `Hola ${firstName(user.fullName)}, revisamos tu perfil de cuidador y lo aprobamos.`,
-            'Desde ahora apareces en las búsquedas de los dueños de Bogotá y puedes recibir solicitudes.'
-          ],
-          action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
-        }
-      : {
-          to: user.email,
-          subject: 'Tu perfil de cuidador necesita cambios',
-          title: 'Tu perfil no fue aprobado todavía',
-          paragraphs: [
-            `Hola ${firstName(user.fullName)}, revisamos tu perfil de cuidador y necesita algunos cambios.`,
-            `Motivo: ${reason}`,
-            'Corrígelo y guárdalo: volverá a revisión automáticamente.'
-          ],
-          action: { label: 'Corregir mi perfil', url: `${frontendUrl()}/caregiver-profile` }
-        })
-  })().catch(err => console.error('[aviso revisión] no se pudo enviar:', err.message))
+    await sendEmail({ to: user.email, ...REVIEW_EMAILS[status](firstName(user.fullName), extra) })
+  })().catch(err => console.error(`[aviso perfil ${status}] no se pudo enviar:`, err.message))
 }
 
-module.exports = { notifyBooking, notifyCaregiverReview }
+// A los administradores: un cuidador envió (o reenvió) su solicitud
+const notifyAdminsNewApplication = (profileId, { resubmitted } = {}) => {
+  (async () => {
+    const [profile, admins] = await Promise.all([
+      prisma.caregiverProfile.findUnique({ where: { id: profileId }, select: { locality: true, experienceYears: true, user: { select: { fullName: true } } } }),
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, isVerified: true }, select: { email: true, fullName: true } })
+    ])
+    if (!profile) return
+    const name = profile.user.fullName
+    for (const admin of admins) {
+      await sendEmail({
+        to: admin.email,
+        subject: `${resubmitted ? 'Solicitud corregida' : 'Nueva solicitud'} de cuidador: ${name}`,
+        title: resubmitted ? 'Un cuidador corrigió su solicitud' : 'Hay una nueva solicitud de cuidador',
+        paragraphs: [
+          `Hola ${firstName(admin.fullName)}, ${name} ${resubmitted ? 'corrigió y reenvió' : 'envió'} su solicitud para ser cuidador${profile.locality ? ` en ${profile.locality}` : ''}.`,
+          'Revisa sus datos y documentos de verificación para aprobarla o rechazarla.'
+        ],
+        action: { label: 'Revisar solicitudes', url: `${frontendUrl()}/admin/caregivers` }
+      })
+    }
+  })().catch(err => console.error('[aviso nueva solicitud] no se pudo enviar:', err.message))
+}
+
+module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication }

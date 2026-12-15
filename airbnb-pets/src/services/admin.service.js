@@ -2,15 +2,20 @@ const prisma = require('../config/db')
 const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { revokeAllSessions } = require('./session.service')
 const { documentsInclude } = require('./caregiverRequirements.service')
+const { cancelCaregiverBookings } = require('./booking.service')
 
 // Estado de revisión de un perfil de cuidador (no se guarda: se deriva de submittedAt/isApproved/rejectedAt;
 // ver services/caregiverRequirements.service.js)
 const caregiverWhere = {
-  draft: { isApproved: false, rejectedAt: null, submittedAt: null },
-  pending: { isApproved: false, rejectedAt: null, submittedAt: { not: null } },
+  draft: { isApproved: false, rejectedAt: null, submittedAt: null, suspendedAt: null },
+  pending: { isApproved: false, rejectedAt: null, submittedAt: { not: null }, suspendedAt: null },
   approved: { isApproved: true },
-  rejected: { isApproved: false, rejectedAt: { not: null } }
+  rejected: { isApproved: false, rejectedAt: { not: null }, suspendedAt: null },
+  suspended: { suspendedAt: { not: null } }
 }
+
+// Las reservas canceladas al suspender: el dueño ve este motivo
+const SUSPENSION_CANCEL_REASON = 'Cancelada por AirbnPets: el cuidador ya no está disponible en la plataforma'
 
 const notFound = (message) => {
   const error = new Error(message)
@@ -19,13 +24,14 @@ const notFound = (message) => {
 }
 
 const getStats = async () => {
-  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, bookingsByStatus, paid, refunded, fees] = await Promise.all([
+  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, suspended, bookingsByStatus, paid, refunded, fees] = await Promise.all([
     prisma.user.groupBy({ by: ['role'], _count: true }),
     prisma.user.count({ where: { isActive: false } }),
     prisma.caregiverProfile.count({ where: caregiverWhere.draft }),
     prisma.caregiverProfile.count({ where: caregiverWhere.pending }),
     prisma.caregiverProfile.count({ where: caregiverWhere.approved }),
     prisma.caregiverProfile.count({ where: caregiverWhere.rejected }),
+    prisma.caregiverProfile.count({ where: caregiverWhere.suspended }),
     prisma.booking.groupBy({ by: ['status'], _count: true }),
     prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true }, _count: true }),
     prisma.payment.aggregate({ where: { status: 'VOIDED' }, _sum: { amount: true }, _count: true }),
@@ -38,7 +44,7 @@ const getStats = async () => {
 
   return {
     users: { owners: byRole.OWNER || 0, caregivers: byRole.CAREGIVER || 0, admins: byRole.ADMIN || 0, inactive: inactiveUsers },
-    caregivers: { drafts, pending, approved, rejected },
+    caregivers: { drafts, pending, approved, rejected, suspended },
     bookings: {
       PENDING: byStatus.PENDING || 0,
       CONFIRMED: byStatus.CONFIRMED || 0,
@@ -66,7 +72,7 @@ const listCaregivers = (status) => prisma.caregiverProfile.findMany({
     ...documentsInclude
   },
   // En revisión: los que llevan más tiempo esperando primero
-  orderBy: status === 'pending' ? { submittedAt: 'asc' } : { createdAt: 'desc' }
+  orderBy: status === 'pending' ? { submittedAt: 'asc' } : status === 'suspended' ? { suspendedAt: 'desc' } : { createdAt: 'desc' }
 })
 
 const findProfile = async (id) => {
@@ -97,6 +103,44 @@ const rejectCaregiver = async (id, reason) => {
   })
 }
 
+// Qué pasaría al suspender: reservas que se cancelan (y cuántas pagadas se reembolsan) y en curso que siguen
+const suspensionImpact = async (id) => {
+  const profile = await findProfile(id)
+  const [pending, confirmed, paid, active] = await Promise.all([
+    prisma.booking.count({ where: { caregiverId: profile.userId, status: 'PENDING' } }),
+    prisma.booking.count({ where: { caregiverId: profile.userId, status: 'CONFIRMED' } }),
+    prisma.booking.count({ where: { caregiverId: profile.userId, status: 'CONFIRMED', payment: { status: 'APPROVED' } } }),
+    prisma.booking.count({ where: { caregiverId: profile.userId, status: 'ACTIVE' } })
+  ])
+  return { pending, confirmed, paid, active }
+}
+
+// Retira a un cuidador aprobado: deja de aparecer y no recibe reservas. Sus reservas pendientes y
+// confirmadas se cancelan (las pagadas se reembolsan); las que están en curso siguen hasta la entrega.
+const suspendCaregiver = (id, reason) => prisma.$transaction(async (tx) => {
+  const profile = await tx.caregiverProfile.findUnique({ where: { id } })
+  if (!profile) throw notFound('Perfil de cuidador no encontrado')
+  if (profile.suspendedAt) throw new Error('Este cuidador ya está suspendido')
+  if (!profile.isApproved) throw new Error('Solo se puede suspender a un cuidador aprobado')
+
+  const updated = await tx.caregiverProfile.update({
+    where: { id },
+    data: { isApproved: false, suspendedAt: new Date(), suspensionReason: reason }
+  })
+  const cancelled = await cancelCaregiverBookings(tx, profile.userId, SUSPENSION_CANCEL_REASON)
+  return { profile: updated, cancelled }
+})
+
+// Vuelve a publicarlo tal como estaba (no pasa por revisión otra vez)
+const reactivateCaregiver = async (id) => {
+  const profile = await findProfile(id)
+  if (!profile.suspendedAt) throw new Error('Este cuidador no está suspendido')
+  return prisma.caregiverProfile.update({
+    where: { id },
+    data: { isApproved: true, suspendedAt: null, suspensionReason: null }
+  })
+}
+
 const listUsers = ({ search, role }) => {
   const q = typeof search === 'string' ? search.trim() : ''
   return prisma.user.findMany({
@@ -111,7 +155,7 @@ const listUsers = ({ search, role }) => {
     },
     select: {
       id: true, fullName: true, avatarUrl: true, email: true, phone: true, role: true, isActive: true, createdAt: true,
-      caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true, submittedAt: true } },
+      caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true, submittedAt: true, suspendedAt: true } },
       _count: { select: { pets: { where: { isActive: true } }, bookingsAsOwner: true, bookingsAsCaregiver: true } }
     },
     orderBy: { createdAt: 'desc' },
@@ -132,4 +176,4 @@ const setUserActive = async (adminId, userId, isActive) => {
   return updated
 }
 
-module.exports = { getStats, listCaregivers, approveCaregiver, rejectCaregiver, listUsers, setUserActive }
+module.exports = { getStats, listCaregivers, approveCaregiver, rejectCaregiver, suspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserActive }

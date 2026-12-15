@@ -6,6 +6,8 @@ let io = null
 
 // Cada usuario escucha su sala personal; así recibe mensajes de todas sus reservas
 const userRoom = (userId) => `user:${userId}`
+// Todos los administradores conectados (p. ej. para avisar de una solicitud de cuidador nueva)
+const ADMINS_ROOM = 'admins'
 
 const setupSocket = (httpServer) => {
   io = new Server(httpServer, {
@@ -31,6 +33,7 @@ const setupSocket = (httpServer) => {
 
   io.on('connection', (socket) => {
     socket.join(userRoom(socket.user.id))
+    if (socket.user.role === 'ADMIN') socket.join(ADMINS_ROOM)
 
     // Indicador "escribiendo...": se reenvía solo al otro participante de la reserva
     socket.on('typing', async ({ bookingId, isTyping } = {}) => {
@@ -66,10 +69,15 @@ const emitToUser = (userId, event, payload) => {
   io.to(userRoom(userId)).emit(event, payload)
 }
 
+const emitToAdmins = (event, payload) => {
+  if (!io) return
+  io.to(ADMINS_ROOM).emit(event, payload)
+}
+
 // Corta las conexiones en tiempo real de un usuario (cuenta desactivada)
 const disconnectUser = (userId) => {
   if (!io) return
   io.in(userRoom(userId)).disconnectSockets(true)
 }
 
-module.exports = { setupSocket, emitToParticipants, emitToUser, disconnectUser }
+module.exports = { setupSocket, emitToParticipants, emitToUser, emitToAdmins, disconnectUser }

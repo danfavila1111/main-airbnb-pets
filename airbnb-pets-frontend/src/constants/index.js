@@ -25,10 +25,15 @@ export const BOOKING_STATUS = {
   CANCELLED: { label: 'Cancelada', tone: 'danger' },
 }
 
-// Estado de revisión de un perfil de cuidador ('draft' | 'pending' | 'approved' | 'rejected').
-// draft = guardado pero sin enviar a revisión (mismo criterio que el backend: caregiverRequirements.service.js)
+// Estado de revisión de un perfil de cuidador ('draft' | 'pending' | 'approved' | 'rejected' | 'suspended').
+// draft = guardado pero sin enviar a revisión; suspended = retirado por el administrador después de aprobado
+// (mismo criterio que el backend: caregiverRequirements.service.js)
 export const reviewStatus = (profile) =>
-  !profile ? null : profile.isApproved ? 'approved' : profile.rejectedAt ? 'rejected' : profile.submittedAt ? 'pending' : 'draft'
+  !profile ? null
+    : profile.suspendedAt ? 'suspended'
+      : profile.isApproved ? 'approved'
+        : profile.rejectedAt ? 'rejected'
+          : profile.submittedAt ? 'pending' : 'draft'
 
 // Requisitos para ser cuidador (mismos tipos y orden que el backend: caregiverRequirements.service.js)
 export const CAREGIVER_DOCUMENTS = [

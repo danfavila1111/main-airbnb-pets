@@ -73,7 +73,7 @@ const AdminDashboard = () => {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Stat icon={PawPrint} label="Dueños de mascotas" value={stats.users.owners} tone="bg-brand-500/10 text-brand-300" to="/admin/users?role=OWNER" />
               <Stat icon={Sparkles} label="Cuidadores publicados" value={stats.caregivers.approved} hint={`${plural(stats.users.caregivers, 'cuenta', 'cuentas')} de cuidador`} tone="bg-emerald-500/10 text-emerald-400" to="/admin/caregivers?status=approved" />
-              <Stat icon={ShieldCheck} label="En revisión" value={stats.caregivers.pending} hint={[stats.caregivers.drafts && `${stats.caregivers.drafts} sin enviar`, stats.caregivers.rejected && `${stats.caregivers.rejected} rechazados`].filter(Boolean).join(' · ') || null} tone="bg-amber-500/10 text-amber-400" to="/admin/caregivers" />
+              <Stat icon={ShieldCheck} label="En revisión" value={stats.caregivers.pending} hint={[stats.caregivers.drafts && `${stats.caregivers.drafts} sin enviar`, stats.caregivers.rejected && `${stats.caregivers.rejected} rechazados`, stats.caregivers.suspended && `${stats.caregivers.suspended} suspendidos`].filter(Boolean).join(' · ') || null} tone="bg-amber-500/10 text-amber-400" to="/admin/caregivers" />
               <Stat icon={UserX} label="Cuentas desactivadas" value={stats.users.inactive} tone="bg-red-500/10 text-red-400" to="/admin/users" />
             </div>
           </section>

@@ -236,7 +236,28 @@ const completeBooking = async (bookingId, caregiverId) => {
   })
 }
 
-// Si la reserva estaba pagada, el pago se anula (reembolso simulado)
+// Cancela dentro de una transacción una reserva pendiente o confirmada (ya bloqueada y leída con su pago).
+// Si estaba pagada, el pago se anula (reembolso simulado).
+const cancelLockedBooking = async (tx, booking, reason) => {
+  if (isPaid(booking)) {
+    await tx.payment.update({
+      where: { bookingId: booking.id },
+      data: { status: 'VOIDED', voidedAt: new Date() }
+    })
+  }
+
+  const cancelled = await tx.booking.update({
+    where: { id: booking.id },
+    data: {
+      status: 'CANCELLED',
+      cancellationReason: reason
+    },
+    include: bookingInclude
+  })
+  // Para los avisos: rechazo (pendiente) vs. cancelación, y si hubo reembolso
+  return { booking: cancelled, previousStatus: booking.status, refunded: isPaid(booking) }
+}
+
 const cancelBooking = (bookingId, userId, reason) => prisma.$transaction(async (tx) => {
   await lockBooking(tx, bookingId)
   const booking = await tx.booking.findUnique({
@@ -256,24 +277,25 @@ const cancelBooking = (bookingId, userId, reason) => prisma.$transaction(async (
     throw new Error('Esta reserva no se puede cancelar')
   }
 
-  if (isPaid(booking)) {
-    await tx.payment.update({
-      where: { bookingId },
-      data: { status: 'VOIDED', voidedAt: new Date() }
-    })
-  }
-
-  const cancelled = await tx.booking.update({
-    where: { id: bookingId },
-    data: {
-      status: 'CANCELLED',
-      cancellationReason: reason
-    },
-    include: bookingInclude
-  })
-  // Para los avisos: rechazo (pendiente) vs. cancelación, y si hubo reembolso
-  return { booking: cancelled, previousStatus: booking.status, refunded: isPaid(booking) }
+  return cancelLockedBooking(tx, booking, reason)
 })
+
+// Al suspender a un cuidador: cancela sus reservas pendientes y confirmadas (con reembolso si estaban pagadas).
+// Las que están en curso siguen: la mascota ya está con él y debe entregarla.
+const cancelCaregiverBookings = async (tx, caregiverId, reason) => {
+  const ids = await tx.booking.findMany({
+    where: { caregiverId, status: { in: ['PENDING', 'CONFIRMED'] } },
+    select: { id: true }
+  })
+  const results = []
+  for (const { id } of ids) {
+    await lockBooking(tx, id)
+    const booking = await tx.booking.findUnique({ where: { id }, include: { payment: true } })
+    // Pudo cambiar de estado mientras tanto (p. ej. el dueño la canceló)
+    if (['PENDING', 'CONFIRMED'].includes(booking.status)) results.push(await cancelLockedBooking(tx, booking, reason))
+  }
+  return results
+}
 
 // Pago de prueba (pasarela simulada): el dueño paga una reserva confirmada antes de la fecha de inicio.
 // TEST_CARDS.DECLINED simula un rechazo; cualquier otra tarjeta válida se aprueba.
@@ -337,5 +359,6 @@ module.exports = {
   startBooking,
   completeBooking,
   cancelBooking,
+  cancelCaregiverBookings,
   payBooking
 }

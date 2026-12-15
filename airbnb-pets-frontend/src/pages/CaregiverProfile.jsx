@@ -18,6 +18,7 @@ const STATUS_BADGE = {
   approved: { tone: 'success', label: 'Publicado' },
   pending: { tone: 'warning', label: 'En revisión' },
   rejected: { tone: 'danger', label: 'Rechazado' },
+  suspended: { tone: 'danger', label: 'Suspendido' },
 }
 
 const EMPTY = {
@@ -241,6 +242,12 @@ const CaregiverProfile = () => {
           Un administrador lo revisará pronto. Mientras tanto no apareces en las búsquedas ni puedes recibir solicitudes.
         </Alert>
       )}
+      {!loading && status === 'suspended' && (
+        <Alert title="Tu perfil está suspendido" className="mb-6">
+          <p><span className="font-semibold">Motivo:</span> {profile.suspensionReason}</p>
+          <p className="mt-1">No apareces en las búsquedas ni puedes recibir solicitudes. Si tienes una mascota a tu cargo, termina ese cuidado como estaba acordado. Si crees que es un error, escríbenos respondiendo el correo que te enviamos.</p>
+        </Alert>
+      )}
       {!loading && status === 'rejected' && (
         <Alert title="Tu perfil fue rechazado" className="mb-6">
           <p><span className="font-semibold">Motivo:</span> {profile.rejectionReason}</p>
@@ -318,7 +325,7 @@ const CaregiverProfile = () => {
               ) : (
                 <p className="rounded-xl bg-surface px-4 py-3 text-sm text-soft">
                   {ID_DOCUMENT_LABEL[profile.documentType] || 'Documento'} <span className="font-semibold text-fg">{profile.documentNumber || 'sin registrar'}</span>
-                  <span className="mt-1 block text-xs text-muted">Ya fue enviado: no se puede cambiar mientras tu perfil está en revisión o publicado.</span>
+                  <span className="mt-1 block text-xs text-muted">Ya fue enviado: solo se puede cambiar si tu solicitud es rechazada.</span>
                 </p>
               )}
               <Input

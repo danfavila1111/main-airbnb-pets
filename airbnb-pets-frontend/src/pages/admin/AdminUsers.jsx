@@ -14,6 +14,7 @@ const REVIEW_BADGE = {
   draft: { tone: 'neutral', label: 'Solicitud sin enviar' },
   pending: { tone: 'warning', label: 'En revisión' },
   rejected: { tone: 'danger', label: 'Rechazado' },
+  suspended: { tone: 'danger', label: 'Suspendido' },
 }
 
 const activity = (u) => {

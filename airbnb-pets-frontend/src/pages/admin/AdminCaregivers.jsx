@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Check, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, Check, RotateCcw, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
-import { Alert, Avatar, Badge, Button, Card, EmptyState, Modal, Skeleton, Textarea } from '../../components/ui'
+import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Spinner, Textarea } from '../../components/ui'
+import { useSocketEvent } from '../../context/SocketContext'
 import { useToast } from '../../context/ToastContext'
-import { approveCaregiver, fetchAdminCaregiverDocument, getAdminCaregivers, rejectCaregiver } from '../../services/admin.service'
+import { approveCaregiver, fetchAdminCaregiverDocument, getAdminCaregivers, getSuspensionImpact, reactivateCaregiver, rejectCaregiver, suspendCaregiver } from '../../services/admin.service'
 import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, SPECIES_MAP } from '../../constants'
 import PhotoGallery from '../../components/PhotoGallery'
 import DocumentViewer from '../../components/DocumentViewer'
@@ -14,8 +15,22 @@ const TABS = [
   { key: 'pending', label: 'En revisión', empty: 'No hay cuidadores esperando revisión.' },
   { key: 'approved', label: 'Aprobados', empty: 'Todavía no hay cuidadores aprobados.' },
   { key: 'rejected', label: 'Rechazados', empty: 'No hay perfiles rechazados.' },
+  { key: 'suspended', label: 'Suspendidos', empty: 'No hay cuidadores suspendidos.' },
   { key: 'draft', label: 'Sin enviar', empty: 'Nadie tiene una solicitud a medio completar.' },
 ]
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+// Texto con lo que pasará con las reservas al suspender
+const impactText = ({ pending, confirmed, paid, active }) => {
+  const cancel = pending + confirmed
+  const parts = []
+  parts.push(cancel
+    ? `Se cancelarán ${plural(cancel, 'reserva', 'reservas')} (${plural(pending, 'pendiente', 'pendientes')}, ${plural(confirmed, 'confirmada', 'confirmadas')})${paid ? ` y se reembolsarán ${plural(paid, 'pago', 'pagos')}` : ''}. Avisaremos a los dueños.`
+    : 'No tiene reservas pendientes ni confirmadas.')
+  if (active) parts.push(`${plural(active, 'reserva en curso sigue', 'reservas en curso siguen')} hasta que entregue la mascota.`)
+  return parts.join(' ')
+}
 
 const yearsLabel = (n) => (n === 0 ? 'menos de 1 año' : `${n}${n >= 30 ? '+' : ''} año${n === 1 ? '' : 's'}`)
 
@@ -93,7 +108,7 @@ const Verification = ({ profile: p, onView }) => {
   )
 }
 
-const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView }) => (
+const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, onSuspend, onReactivate }) => (
   <Card>
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <Avatar name={p.user.fullName} src={p.user.avatarUrl} size="lg" />
@@ -133,6 +148,13 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView }
       ? <div className="mt-4"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Fotos de su espacio ({p.photos.length})</p><PhotoGallery photos={p.photos} /></div>
       : <p className="mt-4 text-xs text-muted">Sin fotos de su espacio.</p>}
 
+    {status === 'suspended' && (
+      <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
+        <span className="font-semibold">Suspendido el {formatDate(p.suspendedAt)}:</span> {p.suspensionReason}
+        <span className="mt-1 block text-xs text-muted">No aparece en las búsquedas ni recibe reservas. Al reactivarlo vuelve a publicarse sin pasar por revisión.</span>
+      </p>
+    )}
+
     {status === 'rejected' && (
       <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
         <span className="font-semibold">Rechazado el {formatDate(p.rejectedAt)}:</span> {p.rejectionReason}
@@ -151,7 +173,13 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView }
         <p className="text-xs text-muted">Aún no envía su solicitud: podrás aprobarla o rechazarla cuando la envíe.</p>
       )}
       {status === 'approved' && (
-        <Button to={`/caregivers/${p.id}`} variant="secondary" size="sm" leftIcon={ExternalLink}>Ver perfil público</Button>
+        <>
+          <Button to={`/caregivers/${p.id}`} variant="secondary" size="sm" leftIcon={ExternalLink}>Ver perfil público</Button>
+          <Button variant="danger-ghost" size="sm" leftIcon={Ban} disabled={busy} onClick={() => onSuspend(p)}>Suspender</Button>
+        </>
+      )}
+      {status === 'suspended' && (
+        <Button variant="secondary" size="sm" leftIcon={RotateCcw} loading={busy} onClick={() => onReactivate(p)}>Reactivar</Button>
       )}
     </div>
   </Card>
@@ -174,6 +202,13 @@ const AdminCaregivers = () => {
   const [rejecting, setRejecting] = useState(false)
   const [viewing, setViewing] = useState(null)
 
+  const [suspendTarget, setSuspendTarget] = useState(null)
+  const [impact, setImpact] = useState(null)
+  const [suspendReason, setSuspendReason] = useState('')
+  const [suspendError, setSuspendError] = useState('')
+  const [suspending, setSuspending] = useState(false)
+  const [reactivateTarget, setReactivateTarget] = useState(null)
+
   const load = async () => {
     setLoading(true)
     setError('')
@@ -187,6 +222,12 @@ const AdminCaregivers = () => {
   }
 
   useEffect(() => { load() }, [tab])
+
+  // Un cuidador envió su solicitud mientras el admin está en la página
+  useSocketEvent('caregiver_submitted', () => {
+    if (tab === 'pending') load()
+    else toast.info('Llegó una nueva solicitud de cuidador')
+  })
 
   const removeItem = (id) => setItems(list => list.filter(p => p.id !== id))
 
@@ -229,6 +270,51 @@ const AdminCaregivers = () => {
     }
   }
 
+  const openSuspend = (p) => {
+    setSuspendTarget(p)
+    setSuspendReason('')
+    setSuspendError('')
+    setImpact(null)
+    getSuspensionImpact(p.id)
+      .then(setImpact)
+      .catch(err => setImpact({ error: getErrorMessage(err, 'No pudimos consultar sus reservas') }))
+  }
+
+  const handleSuspend = async (e) => {
+    e.preventDefault()
+    const text = suspendReason.trim()
+    if (text.length < 10) {
+      setSuspendError('Explica el motivo en al menos 10 caracteres; el cuidador lo verá')
+      return
+    }
+    setSuspending(true)
+    try {
+      const { cancelledBookings } = await suspendCaregiver(suspendTarget.id, text)
+      removeItem(suspendTarget.id)
+      toast.success(`${firstName(suspendTarget.user.fullName)} fue suspendido${cancelledBookings ? ` y se cancelaron ${plural(cancelledBookings, 'reserva', 'reservas')}` : ''}`)
+      setSuspendTarget(null)
+    } catch (err) {
+      setSuspendError(getFieldErrors(err).reason || getErrorMessage(err, 'No se pudo suspender'))
+    } finally {
+      setSuspending(false)
+    }
+  }
+
+  const handleReactivate = async () => {
+    const p = reactivateTarget
+    setBusyId(p.id)
+    try {
+      await reactivateCaregiver(p.id)
+      removeItem(p.id)
+      toast.success(`${firstName(p.user.fullName)} vuelve a aparecer en las búsquedas`)
+      setReactivateTarget(null)
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'No se pudo reactivar'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const current = TABS.find(t => t.key === tab)
 
   return (
@@ -265,7 +351,7 @@ const AdminCaregivers = () => {
       ) : (
         <div className="space-y-4">
           {items.map(p => (
-            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} onView={(profile, doc) => setViewing({ profile, doc })} />
+            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} onView={(profile, doc) => setViewing({ profile, doc })} onSuspend={openSuspend} onReactivate={setReactivateTarget} />
           ))}
         </div>
       )}
@@ -275,6 +361,52 @@ const AdminCaregivers = () => {
         onClose={() => setViewing(null)}
         title={viewing && `${viewing.doc.label} · ${viewing.profile.user.fullName}`}
         load={() => fetchAdminCaregiverDocument(viewing.profile.id, viewing.doc.type)}
+      />
+
+      <Modal
+        open={!!suspendTarget}
+        onClose={() => setSuspendTarget(null)}
+        closeDisabled={suspending}
+        title="Suspender cuidador"
+        description={suspendTarget && `${suspendTarget.user.fullName} dejará de aparecer en las búsquedas y no podrá recibir reservas. Verá este motivo.`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" fullWidth onClick={() => setSuspendTarget(null)} disabled={suspending}>Volver</Button>
+            <Button type="submit" form="suspend-form" variant="danger" fullWidth loading={suspending} disabled={!impact || !!impact.error}>Suspender</Button>
+          </>
+        }
+      >
+        <form id="suspend-form" onSubmit={handleSuspend} noValidate className="space-y-4">
+          {!impact ? (
+            <div className="flex items-center gap-2 text-sm text-muted"><Spinner className="h-4 w-4" />Consultando sus reservas…</div>
+          ) : impact.error ? (
+            <Alert>{impact.error}</Alert>
+          ) : (
+            <Alert tone={impact.pending + impact.confirmed ? 'warning' : 'info'}>{impactText(impact)}</Alert>
+          )}
+          <Textarea
+            label="Motivo de la suspensión"
+            required
+            value={suspendReason}
+            onChange={e => { setSuspendReason(e.target.value); setSuspendError('') }}
+            placeholder="Ej. Recibimos varias quejas de dueños sobre el cuidado de sus mascotas."
+            rows={4}
+            maxLength={300}
+            error={suspendError}
+          />
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!reactivateTarget}
+        onClose={() => setReactivateTarget(null)}
+        onConfirm={handleReactivate}
+        loading={!!reactivateTarget && busyId === reactivateTarget.id}
+        tone="primary"
+        title="¿Reactivar a este cuidador?"
+        description={reactivateTarget && `${reactivateTarget.user.fullName} volverá a aparecer en las búsquedas y podrá recibir reservas. Le avisaremos por correo.`}
+        confirmLabel="Reactivar"
       />
 
       <Modal

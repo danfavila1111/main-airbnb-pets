@@ -118,6 +118,12 @@ const Dashboard = () => {
           Un administrador lo revisará pronto. Cuando lo apruebe aparecerás en las búsquedas.
         </Alert>
       )}
+      {!loading && !isOwner && reviewStatus(profile) === 'suspended' && (
+        <Alert title="Tu perfil de cuidador está suspendido" className="mb-6">
+          <p>Motivo: {profile.suspensionReason}</p>
+          <p className="mt-1">No apareces en las búsquedas ni puedes recibir solicitudes nuevas.</p>
+        </Alert>
+      )}
       {!loading && !isOwner && reviewStatus(profile) === 'rejected' && (
         <Alert title="Tu perfil de cuidador fue rechazado" className="mb-6">
           <p>Motivo: {profile.rejectionReason}</p>

@@ -76,7 +76,7 @@ const DocumentsEditor = ({ documents, editable, onChange }) => {
       {!editable && (
         <p className="mb-4 flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
           <Lock className="h-4 w-4 shrink-0" />
-          Tus documentos ya fueron enviados y no se pueden cambiar mientras tu perfil está en revisión o publicado.
+          Tus documentos ya fueron enviados: solo se pueden cambiar si tu solicitud es rechazada.
         </p>
       )}
 

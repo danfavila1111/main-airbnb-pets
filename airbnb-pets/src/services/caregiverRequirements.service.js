@@ -7,6 +7,8 @@ const { photosInclude, withPhotos } = require('../controllers/caregiverPhoto.con
 //   → "Enviar a revisión" (submit: exige todos los requisitos y la autorización de datos) → en revisión (pending)
 //   → el administrador aprueba (approved) o rechaza con motivo (rejected)
 //   → si lo rechazan, corrige y lo envía de nuevo.
+//   Un perfil aprobado puede ser suspendido (suspended) por el administrador, que también lo reactiva.
+//   Mientras está suspendido no aparece en las búsquedas (isApproved vuelve a false).
 // Los documentos y los datos de identidad solo se pueden cambiar en borrador o rechazado.
 // Los perfiles aprobados antes de existir los requisitos se conservan tal cual.
 
@@ -21,7 +23,7 @@ const DOCUMENTS = {
 const DOCUMENT_TYPES = Object.keys(DOCUMENTS)
 
 // Estado de revisión (no se guarda: se deriva de los campos)
-const profileStatus = (p) => (p.isApproved ? 'approved' : p.rejectedAt ? 'rejected' : p.submittedAt ? 'pending' : 'draft')
+const profileStatus = (p) => (p.suspendedAt ? 'suspended' : p.isApproved ? 'approved' : p.rejectedAt ? 'rejected' : p.submittedAt ? 'pending' : 'draft')
 const canEditIdentity = (p) => ['draft', 'rejected'].includes(profileStatus(p))
 
 const conflict = (message) => {
@@ -32,9 +34,12 @@ const conflict = (message) => {
 
 const assertEditable = (profile) => {
   if (canEditIdentity(profile)) return
-  throw conflict(profileStatus(profile) === 'pending'
-    ? 'Tus documentos están en revisión: no se pueden cambiar hasta que el administrador responda.'
-    : 'Tu perfil ya fue aprobado: tus documentos no se pueden cambiar.')
+  const messages = {
+    pending: 'Tus documentos están en revisión: no se pueden cambiar hasta que el administrador responda.',
+    approved: 'Tu perfil ya fue aprobado: tus documentos no se pueden cambiar.',
+    suspended: 'Tu perfil está suspendido: solo el equipo de AirbnPets puede reactivarlo.'
+  }
+  throw conflict(messages[profileStatus(profile)])
 }
 
 // Lo que falta para poder enviar a revisión (textos para mostrar al cuidador)

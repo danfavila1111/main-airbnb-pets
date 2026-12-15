@@ -4,6 +4,8 @@ const { SERVICE_CITY } = require('../config/location')
 const { handleError } = require('../utils/errors')
 const { photosInclude, withPhotos } = require('./caregiverPhoto.controller')
 const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
+const { notifyAdminsNewApplication } = require('../services/notification.service')
+const { emitToAdmins } = require('../socket')
 const { assertEditable, canEditIdentity, getOwnProfile, missingRequirements } = require('../services/caregiverRequirements.service')
 
 const badRequest = (message, fields) => Object.assign(new Error(message), { status: 400, fields })
@@ -102,6 +104,9 @@ const submitProfile = async (req, res) => {
     })
 
     res.json(await getOwnProfile(req.user.id))
+    // Avisar a los administradores (en tiempo real y por correo)
+    emitToAdmins('caregiver_submitted', { profileId: profile.id })
+    notifyAdminsNewApplication(profile.id, { resubmitted: !!profile.rejectedAt })
   } catch (error) {
     handleError(res, error, error.status || 500)
   }

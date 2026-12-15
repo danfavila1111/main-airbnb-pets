@@ -1,7 +1,7 @@
 const adminService = require('../services/admin.service')
-const { rejectCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES } = require('../validations/admin.validation')
-const { emitToUser, disconnectUser } = require('../socket')
-const { notifyCaregiverReview } = require('../services/notification.service')
+const { rejectCaregiverSchema, suspendCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES } = require('../validations/admin.validation')
+const { emitToUser, emitToParticipants, disconnectUser } = require('../socket')
+const { notifyBooking, notifyCaregiverReview } = require('../services/notification.service')
 const { handleError } = require('../utils/errors')
 const { withPhotos } = require('./caregiverPhoto.controller')
 
@@ -30,7 +30,7 @@ const approveCaregiver = async (req, res) => {
   try {
     const profile = await adminService.approveCaregiver(req.params.id)
     emitToUser(profile.userId, 'caregiver_review', { status: 'approved' })
-    notifyCaregiverReview(profile.userId, { approved: true })
+    notifyCaregiverReview(profile.userId, { status: 'approved' })
     res.json(profile)
   } catch (error) {
     fail(res, error)
@@ -42,8 +42,44 @@ const rejectCaregiver = async (req, res) => {
     const { reason } = rejectCaregiverSchema.parse(req.body || {})
     const profile = await adminService.rejectCaregiver(req.params.id, reason)
     emitToUser(profile.userId, 'caregiver_review', { status: 'rejected', reason })
-    notifyCaregiverReview(profile.userId, { approved: false, reason })
+    notifyCaregiverReview(profile.userId, { status: 'rejected', reason })
     res.json(profile)
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+const getSuspensionImpact = async (req, res) => {
+  try {
+    res.json(await adminService.suspensionImpact(req.params.id))
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+// Las reservas canceladas se avisan a los dos participantes en tiempo real y al dueño por correo
+const suspendCaregiver = async (req, res) => {
+  try {
+    const { reason } = suspendCaregiverSchema.parse(req.body || {})
+    const { profile, cancelled } = await adminService.suspendCaregiver(req.params.id, reason)
+    res.json({ ...profile, cancelledBookings: cancelled.length })
+    emitToUser(profile.userId, 'caregiver_review', { status: 'suspended', reason })
+    for (const { booking, refunded } of cancelled) {
+      emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
+      notifyBooking('cancelledByPlatform', booking.id, { refunded })
+    }
+    notifyCaregiverReview(profile.userId, { status: 'suspended', reason, cancelledCount: cancelled.length })
+  } catch (error) {
+    fail(res, error)
+  }
+}
+
+const reactivateCaregiver = async (req, res) => {
+  try {
+    const profile = await adminService.reactivateCaregiver(req.params.id)
+    res.json(profile)
+    emitToUser(profile.userId, 'caregiver_review', { status: 'approved' })
+    notifyCaregiverReview(profile.userId, { status: 'reactivated' })
   } catch (error) {
     fail(res, error)
   }
@@ -68,4 +104,4 @@ const setUserStatus = async (req, res) => {
   }
 }
 
-module.exports = { getStats, listCaregivers, approveCaregiver, rejectCaregiver, listUsers, setUserStatus }
+module.exports = { getStats, listCaregivers, approveCaregiver, rejectCaregiver, getSuspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserStatus }

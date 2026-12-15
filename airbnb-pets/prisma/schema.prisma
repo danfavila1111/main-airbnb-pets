@@ -59,6 +59,9 @@ model CaregiverProfile {
   // null = borrador (aún no lo envía a revisión)
   submittedAt      DateTime? @map("submitted_at")
   dataConsentAt    DateTime? @map("data_consent_at")
+  // Suspendido por el administrador después de aprobado (isApproved vuelve a false)
+  suspendedAt      DateTime? @map("suspended_at")
+  suspensionReason String?  @map("suspension_reason")
   createdAt        DateTime @default(now()) @map("created_at")
 
   user      User                @relation(fields: [userId], references: [id])
