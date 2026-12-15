@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Ban, Check, FileX, RotateCcw, Send, X } from 'lucide-react'
-import { Alert, Button, Modal, Skeleton } from '../ui'
+import { Alert, Badge, Button, Modal, Skeleton } from '../ui'
 import { getCaregiverHistory } from '../../services/admin.service'
-import { CAREGIVER_ACTIONS } from '../../constants'
+import { CAREGIVER_ACTIONS, REJECTION_ISSUE_LABEL } from '../../constants'
 import { getErrorMessage } from '../../utils/format'
 
 const ICONS = { SUBMITTED: Send, RESUBMITTED: Send, APPROVED: Check, REJECTED: X, SUSPENDED: Ban, REACTIVATED: RotateCcw, DOCUMENTS_PURGED: FileX }
@@ -69,6 +69,11 @@ const CaregiverHistoryModal = ({ target, onClose }) => {
                   <p className="text-sm font-semibold text-fg">{meta.label}</p>
                   <p className="text-xs text-muted">{when(e.createdAt)} · {actorLabel(e)}</p>
                   {e.reason && <p className="mt-1.5 rounded-lg bg-surface px-3 py-2 text-sm text-soft">{e.reason}</p>}
+                  {e.issues?.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {e.issues.map(k => <Badge key={k} tone="danger">{REJECTION_ISSUE_LABEL[k] || k}</Badge>)}
+                    </div>
+                  )}
                 </div>
               </li>
             )

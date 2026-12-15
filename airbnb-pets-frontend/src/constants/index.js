@@ -44,6 +44,23 @@ export const CAREGIVER_DOCUMENTS = [
   { type: 'CERTIFICATE', label: 'Certificado de cursos o estudios', hint: 'Opcional: primeros auxilios veterinarios, adiestramiento, veterinaria…', required: false },
 ]
 
+// Lo que el admin puede marcar al rechazar una solicitud (backend: REJECTION_ISSUES en
+// services/caregiverRequirements.service.js). Los documentos marcados se deben subir de nuevo.
+export const REJECTION_ISSUES = [
+  { key: 'PHONE', label: 'Teléfono de contacto' },
+  { key: 'IDENTITY', label: 'Tipo o número de documento' },
+  { key: 'EXPERIENCE', label: 'Experiencia con mascotas' },
+  { key: 'PROFILE', label: 'Descripción, fotos o tarifa' },
+  ...CAREGIVER_DOCUMENTS.map(d => ({ key: d.type, label: d.label, document: true })),
+]
+export const REJECTION_ISSUE_LABEL = Object.fromEntries(REJECTION_ISSUES.map(i => [i.key, i.label]))
+// ¿Este documento marcado al rechazar sigue sin subirse de nuevo? (el backend exige uno posterior al rechazo)
+export const needsReupload = (profile, type) => {
+  if (!profile?.rejectedAt || !profile.rejectionIssues?.includes(type)) return false
+  const doc = profile.documents?.find(d => d.type === type)
+  return !!doc && new Date(doc.uploadedAt) <= new Date(profile.rejectedAt)
+}
+
 // Reportes de un dueño sobre un cuidador (mismos motivos que el backend: validations/report.validation.js)
 export const REPORT_REASONS = [
   { value: 'MISTREATMENT', label: 'Maltrato o descuido de la mascota' },

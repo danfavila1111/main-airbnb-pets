@@ -102,22 +102,22 @@ const approveCaregiver = async (id, actorId) => {
     return tx.caregiverProfile.update({
       where: { id },
       // Desde aquí corre el plazo para borrar sus documentos (documentRetention.service.js)
-      data: { isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null }
+      data: { isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null, rejectionIssues: [] }
     })
   })
 }
 
 // Solo se rechazan perfiles en revisión (retirar a uno aprobado afectaría sus reservas)
-const rejectCaregiver = async (id, reason, actorId) => {
+const rejectCaregiver = async (id, { reason, issues = [] }, actorId) => {
   const profile = await findProfile(id)
   if (profile.isApproved) throw new Error('No se puede rechazar un cuidador ya aprobado')
   if (profile.rejectedAt) throw new Error('Este perfil ya fue rechazado')
   if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
   return prisma.$transaction(async (tx) => {
-    await recordDecision(tx, { profileId: id, action: 'REJECTED', reason, actorId })
+    await recordDecision(tx, { profileId: id, action: 'REJECTED', reason, issues, actorId })
     return tx.caregiverProfile.update({
       where: { id },
-      data: { rejectedAt: new Date(), rejectionReason: reason }
+      data: { rejectedAt: new Date(), rejectionReason: reason, rejectionIssues: issues }
     })
   })
 }

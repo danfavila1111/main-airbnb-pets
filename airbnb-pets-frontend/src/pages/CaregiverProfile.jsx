@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, CheckCircle2, Circle, ExternalLink, IdCard, Lock, MapPin, Save, Send, RefreshCw } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, Circle, ExternalLink, IdCard, Lock, MapPin, Save, Send, RefreshCw } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useAuth } from '../context/AuthContext'
@@ -9,7 +9,7 @@ import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
 import { createCaregiverProfile, submitCaregiverProfile, updateCaregiverProfile } from '../services/caregivers.service'
-import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, ID_DOCUMENT_TYPES, LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES, reviewStatus } from '../constants'
+import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, ID_DOCUMENT_TYPES, LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, REJECTION_ISSUE_LABEL, SERVICE_CITY, SPECIES, needsReupload, reviewStatus } from '../constants'
 import { formatCOP, formatDate, getErrorMessage, getFieldErrors } from '../utils/format'
 import { validatePhone } from '../utils/validators'
 
@@ -86,6 +86,14 @@ const toPayload = (f, identityEditable) => ({
   acceptedPetTypes: f.acceptedPetTypes,
 })
 
+// Aviso dentro de una sección que el admin marcó al rechazar
+const FlagNote = ({ show, children }) => show && (
+  <p className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
+    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+    <span><span className="font-semibold">El equipo pidió revisar esto.</span> {children}</span>
+  </p>
+)
+
 const CaregiverProfile = () => {
   const toast = useToast()
   const { user, updateUser } = useAuth()
@@ -132,6 +140,9 @@ const CaregiverProfile = () => {
   })
 
   const status = reviewStatus(profile)
+  // Requisitos que el admin marcó al rechazar (se resaltan en cada sección)
+  const flaggedIssues = status === 'rejected' ? profile.rejectionIssues || [] : []
+  const flagged = (key) => flaggedIssues.includes(key)
   // Borrador, rechazado o aún sin perfil: se pueden cambiar el documento de identidad y los archivos
   const identityEditable = !profile || status === 'draft' || status === 'rejected'
   const canSubmit = status === 'draft' || status === 'rejected'
@@ -201,6 +212,9 @@ const CaregiverProfile = () => {
     { label: 'Documento de identidad', done: !!profile?.documentNumber },
     { label: 'Experiencia con mascotas', done: !!profile?.experience && profile?.experienceYears != null },
     ...CAREGIVER_DOCUMENTS.filter(d => d.required).map(d => ({ label: d.label, done: uploaded.has(d.type) })),
+    // Documentos que el admin marcó al rechazar: deben subirse de nuevo
+    ...CAREGIVER_DOCUMENTS.filter(d => profile?.rejectionIssues?.includes(d.type) && uploaded.has(d.type))
+      .map(d => ({ label: `${d.label}: súbelo de nuevo`, done: !needsReupload(profile, d.type) })),
   ]
   const ready = checklist.every(i => i.done)
 
@@ -251,7 +265,15 @@ const CaregiverProfile = () => {
       {!loading && status === 'rejected' && (
         <Alert title="Tu perfil fue rechazado" className="mb-6">
           <p><span className="font-semibold">Motivo:</span> {profile.rejectionReason}</p>
-          <p className="mt-1">Corrige lo necesario (puedes cambiar tus documentos) y pulsa "Enviar de nuevo a revisión".</p>
+          {flaggedIssues.length > 0 && (
+            <div className="mt-2">
+              <p className="font-semibold">Revisa:</p>
+              <ul className="mt-1 list-inside list-disc">
+                {flaggedIssues.map(k => <li key={k}>{REJECTION_ISSUE_LABEL[k]}</li>)}
+              </ul>
+            </div>
+          )}
+          <p className="mt-2">Corrige lo necesario{flaggedIssues.some(k => CAREGIVER_DOCUMENTS.some(d => d.type === k)) ? ' (los documentos marcados debes subirlos de nuevo)' : ''} y pulsa "Enviar de nuevo a revisión".</p>
         </Alert>
       )}
 
@@ -269,6 +291,7 @@ const CaregiverProfile = () => {
 
             <Card>
               <CardHeader title="Sobre ti" description="Cuéntale a los dueños quién eres, tu experiencia y cómo es tu hogar." />
+              <FlagNote show={flagged('PROFILE')}>Revisa tu descripción, tus fotos y tu tarifa.</FlagNote>
               <Textarea
                 value={form.bio}
                 onChange={e => set('bio', e.target.value)}
@@ -282,6 +305,7 @@ const CaregiverProfile = () => {
 
             <Card>
               <CardHeader title="Experiencia con mascotas" description="El administrador la revisa y los dueños la ven en tu perfil." />
+              <FlagNote show={flagged('EXPERIENCE')}>Cuéntanos con más detalle tu experiencia con mascotas.</FlagNote>
               <div className="space-y-4">
                 <Select label="Años de experiencia" required value={form.experienceYears} onChange={e => set('experienceYears', e.target.value)} error={errorFor('experienceYears')} className="sm:max-w-xs">
                   <option value="">Selecciona</option>
@@ -306,6 +330,8 @@ const CaregiverProfile = () => {
                 description="Privado: solo lo ve el equipo de AirbnPets para verificar quién eres."
                 action={<Badge><Lock className="h-3 w-3" />Privado</Badge>}
               />
+              <FlagNote show={flagged('IDENTITY')}>Revisa el tipo y el número de tu documento.</FlagNote>
+              <FlagNote show={flagged('PHONE')}>Revisa tu teléfono de contacto.</FlagNote>
               {identityEditable ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Select label="Tipo de documento" required icon={IdCard} value={form.documentType} onChange={e => set('documentType', e.target.value)} error={errorFor('documentType')}>
@@ -516,6 +542,7 @@ const CaregiverProfile = () => {
                 editable={canSubmit}
                 deleteAt={profile.documentsDeleteAt}
                 purgedAt={profile.documentsPurgedAt}
+                mustReupload={(type) => needsReupload(profile, type)}
                 onChange={documents => setProfile(p => ({ ...p, documents, documentsPurgedAt: null }))}
               />
               <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />

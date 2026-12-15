@@ -102,7 +102,7 @@ const submitProfile = async (req, res) => {
     await prisma.$transaction([
       prisma.caregiverProfile.update({
         where: { id: profile.id },
-        data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null, documentsPurgedAt: null }
+        data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null, rejectionIssues: [], documentsPurgedAt: null }
       }),
       recordDecision(prisma, { profileId: profile.id, action: profile.rejectedAt ? 'RESUBMITTED' : 'SUBMITTED', actorId: req.user.id })
     ])

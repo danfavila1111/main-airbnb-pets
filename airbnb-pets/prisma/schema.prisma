@@ -52,6 +52,8 @@ model CaregiverProfile {
   isApproved       Boolean  @default(false) @map("is_approved")
   rejectedAt       DateTime? @map("rejected_at")
   rejectionReason  String?  @map("rejection_reason")
+  // Requisitos que el admin marcó al rechazar (REJECTION_ISSUES en caregiverRequirements.service.js)
+  rejectionIssues  String[] @default([]) @map("rejection_issues")
   // Requisitos para ser cuidador (ver services/caregiverRequirements.service.js).
   // documentType, documentNumber y dataConsentAt son privados: el cliente de Prisma los omite
   // salvo que se pidan con omit: PRIVATE_PROFILE (solo el propio cuidador y el administrador).
@@ -355,6 +357,7 @@ model CaregiverDecision {
   profileId String          @map("profile_id")
   action    CaregiverAction
   reason    String?
+  issues    String[]        @default([])
   actorId   String?         @map("actor_id")
   createdAt DateTime        @default(now()) @map("created_at")
 

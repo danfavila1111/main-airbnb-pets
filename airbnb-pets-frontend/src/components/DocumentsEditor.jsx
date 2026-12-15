@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CheckCircle2, Circle, ExternalLink, Eye, FileText, Lock, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Circle, ExternalLink, Eye, FileText, Lock, Trash2, Upload } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { Badge, Button, Card, CardHeader, ConfirmDialog } from './ui'
 import DocumentViewer from './DocumentViewer'
@@ -24,7 +24,8 @@ const prepareFile = async (file, imageOnly) => {
 // Documentos de verificación del cuidador (en "Mi perfil de cuidador"). Se guardan al instante,
 // aparte del formulario. documents: [{ type, mimeType, uploadedAt }]; editable: borrador o rechazado.
 // deleteAt / purgedAt: cuándo se borrarán o se borraron por el plazo de retención (lo calcula el backend).
-const DocumentsEditor = ({ documents, editable, onChange, deleteAt, purgedAt }) => {
+// mustReupload(type): el admin lo marcó al rechazar y aún no se ha subido uno nuevo.
+const DocumentsEditor = ({ documents, editable, onChange, deleteAt, purgedAt, mustReupload = () => false }) => {
   const toast = useToast()
   const inputs = useRef({})
   const [busy, setBusy] = useState(null)
@@ -100,17 +101,21 @@ const DocumentsEditor = ({ documents, editable, onChange, deleteAt, purgedAt }) 
         {CAREGIVER_DOCUMENTS.map(doc => {
           const current = byType[doc.type]
           const loading = busy === doc.type
+          const flagged = mustReupload(doc.type)
           return (
             <li key={doc.type} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
               <div className="flex min-w-0 flex-1 gap-3">
-                {current
-                  ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-label="Subido" />
-                  : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-label="Pendiente" />}
+                {flagged
+                  ? <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" aria-label="Debes subirlo de nuevo" />
+                  : current
+                    ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-label="Subido" />
+                    : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-label="Pendiente" />}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-fg">
                     {doc.label}
                     {!doc.required && <span className="ml-2 text-xs font-normal text-muted">Opcional</span>}
                   </p>
+                  {flagged && <p className="mt-0.5 text-xs font-semibold text-red-300">El equipo de AirbnPets pidió que lo subas de nuevo.</p>}
                   <p className="mt-0.5 text-xs text-muted">
                     {current
                       ? <>Subido el {formatDate(current.uploadedAt)} · {current.mimeType === 'application/pdf' ? 'PDF' : 'Imagen'}</>

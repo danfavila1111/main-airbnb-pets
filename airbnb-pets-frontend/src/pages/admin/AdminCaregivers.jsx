@@ -8,7 +8,7 @@ import { useToast } from '../../context/ToastContext'
 import { approveCaregiver, fetchAdminCaregiverDocument, getAdminCaregivers, reactivateCaregiver, rejectCaregiver } from '../../services/admin.service'
 import SuspendCaregiverModal from '../../components/admin/SuspendCaregiverModal'
 import CaregiverHistoryModal from '../../components/admin/CaregiverHistoryModal'
-import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, SPECIES_MAP } from '../../constants'
+import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, REJECTION_ISSUES, REJECTION_ISSUE_LABEL, SPECIES_MAP } from '../../constants'
 import PhotoGallery from '../../components/PhotoGallery'
 import DocumentViewer from '../../components/DocumentViewer'
 import { firstName, formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel } from '../../utils/format'
@@ -167,6 +167,11 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView, 
     {status === 'rejected' && (
       <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
         <span className="font-semibold">Rechazado el {formatDate(p.rejectedAt)}:</span> {p.rejectionReason}
+        {p.rejectionIssues?.length > 0 && (
+          <span className="mt-2 flex flex-wrap gap-1.5">
+            {p.rejectionIssues.map(k => <Badge key={k} tone="danger">{REJECTION_ISSUE_LABEL[k]}</Badge>)}
+          </span>
+        )}
         <span className="mt-1 block text-xs text-muted">Volverá a "En revisión" cuando el cuidador corrija su perfil.</span>
       </p>
     )}
@@ -211,6 +216,7 @@ const AdminCaregivers = () => {
   const [rejectTarget, setRejectTarget] = useState(null)
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
+  const [issues, setIssues] = useState([])
   const [rejecting, setRejecting] = useState(false)
   const [viewing, setViewing] = useState(null)
 
@@ -256,8 +262,10 @@ const AdminCaregivers = () => {
   const openReject = (p) => {
     setRejectTarget(p)
     setReason('')
+    setIssues([])
     setReasonError('')
   }
+  const toggleIssue = (key) => setIssues(list => (list.includes(key) ? list.filter(k => k !== key) : [...list, key]))
 
   const handleReject = async (e) => {
     e.preventDefault()
@@ -268,7 +276,7 @@ const AdminCaregivers = () => {
     }
     setRejecting(true)
     try {
-      await rejectCaregiver(rejectTarget.id, text)
+      await rejectCaregiver(rejectTarget.id, text, issues)
       removeItem(rejectTarget.id)
       toast.success('Perfil rechazado; le avisamos al cuidador')
       setRejectTarget(null)
@@ -369,7 +377,7 @@ const AdminCaregivers = () => {
         closeDisabled={rejecting}
         title="Rechazar perfil"
         description={rejectTarget && `${rejectTarget.user.fullName} verá este motivo y podrá corregir su perfil para enviarlo de nuevo.`}
-        size="sm"
+        size="lg"
         footer={
           <>
             <Button variant="secondary" fullWidth onClick={() => setRejectTarget(null)} disabled={rejecting}>Volver</Button>
@@ -377,7 +385,24 @@ const AdminCaregivers = () => {
           </>
         }
       >
-        <form id="reject-form" onSubmit={handleReject} noValidate>
+        <form id="reject-form" onSubmit={handleReject} noValidate className="space-y-4">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-fg">¿Qué debe corregir? <span className="font-normal text-muted">(opcional)</span></legend>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {REJECTION_ISSUES.map(i => (
+                <label key={i.key} className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm transition ${issues.includes(i.key) ? 'border-red-500/40 bg-red-500/5 text-fg' : 'border-line text-soft hover:bg-tint/5'}`}>
+                  <input
+                    type="checkbox"
+                    checked={issues.includes(i.key)}
+                    onChange={() => toggleIssue(i.key)}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-line bg-surface accent-red-600"
+                  />
+                  <span>{i.label}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">Los documentos que marques tendrá que subirlos de nuevo antes de reenviar.</p>
+          </fieldset>
           <Textarea
             label="Motivo del rechazo"
             required

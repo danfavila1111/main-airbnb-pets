@@ -24,6 +24,17 @@ const DOCUMENTS = {
 }
 const DOCUMENT_TYPES = Object.keys(DOCUMENTS)
 
+// Lo que el admin puede marcar al rechazar (además del motivo). Los documentos marcados deben
+// subirse de nuevo antes de reenviar; los datos marcados se resaltan para que el cuidador los revise.
+// Mismas claves y textos en el frontend (constants/index.js: REJECTION_ISSUES)
+const REJECTION_ISSUES = {
+  PHONE: 'Tu teléfono de contacto',
+  IDENTITY: 'El tipo o número de tu documento',
+  EXPERIENCE: 'Tu experiencia con mascotas',
+  PROFILE: 'Tu descripción, fotos o tarifa',
+  ...Object.fromEntries(Object.entries(DOCUMENTS).map(([type, doc]) => [type, doc.label]))
+}
+
 // Estado de revisión (no se guarda: se deriva de los campos)
 const profileStatus = (p) => (p.suspendedAt ? 'suspended' : p.isApproved ? 'approved' : p.rejectedAt ? 'rejected' : p.submittedAt ? 'pending' : 'draft')
 const canEditIdentity = (p) => ['draft', 'rejected'].includes(profileStatus(p))
@@ -54,6 +65,14 @@ const missingRequirements = (profile, user) => {
   for (const [type, doc] of Object.entries(DOCUMENTS)) {
     if (doc.required && !present.has(type)) missing.push(doc.label)
   }
+  // Rechazado con documentos marcados: hay que subirlos de nuevo (uno posterior al rechazo)
+  if (profile.rejectedAt) {
+    for (const type of profile.rejectionIssues || []) {
+      if (!DOCUMENTS[type]) continue
+      const doc = (profile.documents || []).find(d => d.type === type)
+      if (doc && new Date(doc.uploadedAt) <= new Date(profile.rejectedAt)) missing.push(`${DOCUMENTS[type].label} (súbelo de nuevo)`)
+    }
+  }
   return missing
 }
 
@@ -74,6 +93,7 @@ const getOwnProfile = async (userId, db = prisma) => {
 
 module.exports = {
   DOCUMENTS,
+  REJECTION_ISSUES,
   DOCUMENT_TYPES,
   profileStatus,
   canEditIdentity,

@@ -1,4 +1,5 @@
 const prisma = require('../config/db')
+const { DOCUMENTS, REJECTION_ISSUES } = require('./caregiverRequirements.service')
 const { sendEmail } = require('./email.service')
 
 // Avisos por correo de lo que pasa con las reservas y los perfiles.
@@ -146,13 +147,14 @@ const REVIEW_EMAILS = {
     ],
     action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
   }),
-  rejected: (name, { reason }) => ({
+  rejected: (name, { reason, issues = [] }) => ({
     subject: 'Tu perfil de cuidador necesita cambios',
     title: 'Tu perfil no fue aprobado todavía',
     paragraphs: [
       `Hola ${name}, revisamos tu solicitud de cuidador y necesita algunos cambios.`,
       `Motivo: ${reason}`,
-      'Corrige lo necesario (puedes cambiar tus documentos) y pulsa "Enviar de nuevo a revisión".'
+      ...(issues.length ? [`Revisa: ${issues.map(k => REJECTION_ISSUES[k].toLowerCase()).join('; ')}.`] : []),
+      `Corrige lo necesario${issues.some(k => DOCUMENTS[k]) ? ' (los documentos marcados debes subirlos de nuevo)' : ''} y pulsa "Enviar de nuevo a revisión".`
     ],
     action: { label: 'Corregir mi solicitud', url: `${frontendUrl()}/caregiver-profile` }
   }),

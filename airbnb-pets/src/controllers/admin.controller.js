@@ -42,10 +42,10 @@ const approveCaregiver = async (req, res) => {
 
 const rejectCaregiver = async (req, res) => {
   try {
-    const { reason } = rejectCaregiverSchema.parse(req.body || {})
-    const profile = await adminService.rejectCaregiver(req.params.id, reason, req.user.id)
+    const { reason, issues } = rejectCaregiverSchema.parse(req.body || {})
+    const profile = await adminService.rejectCaregiver(req.params.id, { reason, issues }, req.user.id)
     emitToUser(profile.userId, 'caregiver_review', { status: 'rejected', reason })
-    notifyCaregiverReview(profile.userId, { status: 'rejected', reason })
+    notifyCaregiverReview(profile.userId, { status: 'rejected', reason, issues })
     res.json(profile)
   } catch (error) {
     fail(res, error)
