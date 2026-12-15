@@ -1,26 +1,40 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ExternalLink, MapPin, Save, Rocket, RefreshCw } from 'lucide-react'
+import { Check, CheckCircle2, Circle, ExternalLink, IdCard, Lock, MapPin, Save, Send, RefreshCw } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useAuth } from '../context/AuthContext'
 import GalleryEditor from '../components/GalleryEditor'
+import DocumentsEditor from '../components/DocumentsEditor'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea } from '../components/ui'
 import { getMe } from '../services/users.service'
-import { createCaregiverProfile, updateCaregiverProfile } from '../services/caregivers.service'
-import { LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES, reviewStatus } from '../constants'
-import { formatCOP, getErrorMessage, getFieldErrors } from '../utils/format'
+import { createCaregiverProfile, submitCaregiverProfile, updateCaregiverProfile } from '../services/caregivers.service'
+import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, ID_DOCUMENT_TYPES, LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, SERVICE_CITY, SPECIES, reviewStatus } from '../constants'
+import { formatCOP, formatDate, getErrorMessage, getFieldErrors } from '../utils/format'
+import { validatePhone } from '../utils/validators'
 
 const STATUS_BADGE = {
+  draft: { tone: 'neutral', label: 'Borrador' },
   approved: { tone: 'success', label: 'Publicado' },
   pending: { tone: 'warning', label: 'En revisión' },
   rejected: { tone: 'danger', label: 'Rechazado' },
 }
 
-const EMPTY = { bio: '', locality: '', address: '', pricePerNight: '', maxPets: 1, acceptedPetTypes: [] }
+const EMPTY = {
+  bio: '', locality: '', address: '', pricePerNight: '', maxPets: 1, acceptedPetTypes: [],
+  phone: '', documentType: 'CC', documentNumber: '', experienceYears: '', experience: '',
+}
 
-const fromProfile = (p) => {
+const YEARS = Array.from({ length: 31 }, (_, i) => i)
+
+// El teléfono viene de la cuenta (+57 y 10 dígitos); en el formulario van solo los dígitos
+const fromProfile = (p, phone) => {
   return {
+    phone: (phone || '').replace(/^\+57/, ''),
+    documentType: p.documentType || 'CC',
+    documentNumber: p.documentNumber || '',
+    experienceYears: p.experienceYears == null ? '' : String(p.experienceYears),
+    experience: p.experience || '',
     bio: p.bio || '',
     // Perfiles antiguos pueden no tener localidad (o una que ya no es válida)
     locality: LOCALITIES.includes(p.locality) ? p.locality : '',
@@ -31,8 +45,22 @@ const fromProfile = (p) => {
   }
 }
 
-const validateProfile = (f) => {
+const normalizeDocument = (value) => value.replace(/[\s.-]/g, '').toUpperCase()
+
+// identityEditable: el documento solo se pide (y se envía) mientras se puede cambiar
+const validateProfile = (f, identityEditable) => {
   const errors = {}
+  const phoneError = validatePhone(f.phone)
+  if (phoneError) errors.phone = phoneError
+  if (identityEditable) {
+    const doc = normalizeDocument(f.documentNumber)
+    if (!doc) errors.documentNumber = 'Ingresa el número de tu documento'
+    else if (f.documentType === 'CC' && !/^\d{6,10}$/.test(doc)) errors.documentNumber = 'La cédula de ciudadanía debe tener entre 6 y 10 dígitos'
+    else if (!/^[A-Z0-9]{5,15}$/.test(doc)) errors.documentNumber = 'Debe tener entre 5 y 15 letras o números'
+  }
+  if (f.experienceYears === '') errors.experienceYears = 'Indica tus años de experiencia'
+  const experience = f.experience.trim()
+  if (experience.length < 30) errors.experience = `Describe tu experiencia en al menos 30 caracteres (faltan ${30 - experience.length})`
   const bio = f.bio.trim()
   if (bio.length < 20) errors.bio = `La biografía debe tener al menos 20 caracteres (faltan ${20 - bio.length})`
   if (!f.locality) errors.locality = 'Selecciona tu localidad'
@@ -44,7 +72,11 @@ const validateProfile = (f) => {
   return errors
 }
 
-const toPayload = (f) => ({
+const toPayload = (f, identityEditable) => ({
+  phone: `+57${f.phone}`,
+  ...(identityEditable && { documentType: f.documentType, documentNumber: normalizeDocument(f.documentNumber) }),
+  experienceYears: Number(f.experienceYears),
+  experience: f.experience.trim(),
   bio: f.bio.trim(),
   locality: f.locality,
   address: f.address.trim(),
@@ -55,7 +87,7 @@ const toPayload = (f) => ({
 
 const CaregiverProfile = () => {
   const toast = useToast()
-  const { user } = useAuth()
+  const { user, updateUser } = useAuth()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [profile, setProfile] = useState(null)
@@ -65,6 +97,9 @@ const CaregiverProfile = () => {
   const [serverErrors, setServerErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -72,8 +107,12 @@ const CaregiverProfile = () => {
     try {
       const me = await getMe()
       if (me.caregiverProfile) {
-        const values = fromProfile(me.caregiverProfile)
+        const values = fromProfile(me.caregiverProfile, me.phone)
         setProfile(me.caregiverProfile)
+        setForm(values)
+        setInitial(values)
+      } else {
+        const values = { ...EMPTY, phone: (me.phone || '').replace(/^\+57/, '') }
         setForm(values)
         setInitial(values)
       }
@@ -92,8 +131,11 @@ const CaregiverProfile = () => {
   })
 
   const status = reviewStatus(profile)
+  // Borrador, rechazado o aún sin perfil: se pueden cambiar el documento de identidad y los archivos
+  const identityEditable = !profile || status === 'draft' || status === 'rejected'
+  const canSubmit = status === 'draft' || status === 'rejected'
 
-  const errors = validateProfile(form)
+  const errors = validateProfile(form, identityEditable)
   const errorFor = (field) => serverErrors[field] || (submitted ? errors[field] : null)
   const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initial), [form, initial])
 
@@ -128,23 +170,51 @@ const CaregiverProfile = () => {
     setSaving(true)
     setServerError('')
     try {
+      const payload = toPayload(form, identityEditable)
       const saved = profile
-        ? await updateCaregiverProfile(toPayload(form))
-        : await createCaregiverProfile(toPayload(form))
-      const values = fromProfile(saved)
-      // La respuesta del perfil no trae la galería: conservar la que ya está en pantalla
-      setProfile(prev => ({ ...saved, photos: prev?.photos || [] }))
+        ? await updateCaregiverProfile(payload)
+        : await createCaregiverProfile(payload)
+      const values = fromProfile(saved, payload.phone)
+      setProfile(saved)
       setForm(values)
       setInitial(values)
       setSubmitted(false)
+      updateUser({ phone: payload.phone })
       toast.success(!profile
-        ? '¡Perfil enviado! Un administrador lo revisará pronto.'
-        : status === 'rejected' ? 'Perfil enviado de nuevo a revisión' : 'Perfil actualizado')
+        ? 'Borrador guardado. Ahora sube tus documentos para enviar tu solicitud.'
+        : canSubmit ? 'Cambios guardados' : 'Perfil actualizado')
     } catch (err) {
       setServerErrors(getFieldErrors(err))
       setServerError(getErrorMessage(err, 'No se pudo guardar el perfil'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Mismos requisitos que exige el backend al enviar (caregiverRequirements.service.js).
+  // Se miran los datos guardados, no lo que se está escribiendo.
+  const uploaded = new Set((profile?.documents || []).map(d => d.type))
+  const checklist = [
+    { label: 'Datos del perfil guardados', done: !!profile && !isDirty },
+    { label: 'Teléfono de contacto', done: !!initial.phone },
+    { label: 'Documento de identidad', done: !!profile?.documentNumber },
+    { label: 'Experiencia con mascotas', done: !!profile?.experience && profile?.experienceYears != null },
+    ...CAREGIVER_DOCUMENTS.filter(d => d.required).map(d => ({ label: d.label, done: uploaded.has(d.type) })),
+  ]
+  const ready = checklist.every(i => i.done)
+
+  const handleSubmitForReview = async () => {
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      setProfile(await submitCaregiverProfile(consent))
+      setConsent(false)
+      toast.success('¡Solicitud enviada! Un administrador la revisará pronto.')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (err) {
+      setSubmitError(getErrorMessage(err, 'No se pudo enviar tu solicitud'))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -155,12 +225,17 @@ const CaregiverProfile = () => {
     <AppLayout>
       <PageHeader
         title={profile ? 'Mi perfil de cuidador' : 'Crea tu perfil de cuidador'}
-        description={profile ? 'Mantén tu información al día para atraer más dueños.' : 'Completa tu perfil para aparecer en las búsquedas y recibir solicitudes.'}
+        description={profile ? 'Mantén tu información al día para atraer más dueños.' : 'Completa tus datos, sube tus documentos y envía tu solicitud. Un administrador la revisará antes de publicarte.'}
         action={status === 'approved' && (
           <Button to={`/caregivers/${profile.id}`} variant="secondary" leftIcon={ExternalLink}>Ver perfil público</Button>
         )}
       />
 
+      {!loading && status === 'draft' && (
+        <Alert tone="warning" title="Tu solicitud aún no se ha enviado" className="mb-6">
+          Completa los requisitos de la lista y pulsa "Enviar a revisión". Hasta entonces no apareces en las búsquedas.
+        </Alert>
+      )}
       {!loading && status === 'pending' && (
         <Alert tone="info" title="Tu perfil está en revisión" className="mb-6">
           Un administrador lo revisará pronto. Mientras tanto no apareces en las búsquedas ni puedes recibir solicitudes.
@@ -169,7 +244,7 @@ const CaregiverProfile = () => {
       {!loading && status === 'rejected' && (
         <Alert title="Tu perfil fue rechazado" className="mb-6">
           <p><span className="font-semibold">Motivo:</span> {profile.rejectionReason}</p>
-          <p className="mt-1">Corrige tu perfil y guarda los cambios para enviarlo de nuevo a revisión.</p>
+          <p className="mt-1">Corrige lo necesario (puedes cambiar tus documentos) y pulsa "Enviar de nuevo a revisión".</p>
         </Alert>
       )}
 
@@ -195,6 +270,70 @@ const CaregiverProfile = () => {
                 rows={6}
                 maxLength={500}
                 aria-label="Biografía"
+              />
+            </Card>
+
+            <Card>
+              <CardHeader title="Experiencia con mascotas" description="El administrador la revisa y los dueños la ven en tu perfil." />
+              <div className="space-y-4">
+                <Select label="Años de experiencia" required value={form.experienceYears} onChange={e => set('experienceYears', e.target.value)} error={errorFor('experienceYears')} className="sm:max-w-xs">
+                  <option value="">Selecciona</option>
+                  {YEARS.map(n => <option key={n} value={n}>{n === 0 ? 'Menos de 1 año' : n === 30 ? '30 o más años' : `${n} año${n === 1 ? '' : 's'}`}</option>)}
+                </Select>
+                <Textarea
+                  label="Cuéntanos tu experiencia"
+                  required
+                  value={form.experience}
+                  onChange={e => set('experience', e.target.value)}
+                  error={errorFor('experience')}
+                  placeholder="Ej. He cuidado los perros de mis vecinos durante 3 años, tengo dos gatos propios y hice un curso de primeros auxilios veterinarios..."
+                  rows={4}
+                  maxLength={1000}
+                />
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Identificación y contacto"
+                description="Privado: solo lo ve el equipo de AirbnPets para verificar quién eres."
+                action={<Badge><Lock className="h-3 w-3" />Privado</Badge>}
+              />
+              {identityEditable ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Select label="Tipo de documento" required icon={IdCard} value={form.documentType} onChange={e => set('documentType', e.target.value)} error={errorFor('documentType')}>
+                    {ID_DOCUMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </Select>
+                  <Input
+                    label="Número de documento"
+                    required
+                    value={form.documentNumber}
+                    onChange={e => set('documentNumber', e.target.value.slice(0, 20))}
+                    error={errorFor('documentNumber')}
+                    placeholder={form.documentType === 'CC' ? '1020304050' : 'Número del documento'}
+                    inputMode={form.documentType === 'CC' ? 'numeric' : 'text'}
+                    autoComplete="off"
+                  />
+                </div>
+              ) : (
+                <p className="rounded-xl bg-surface px-4 py-3 text-sm text-soft">
+                  {ID_DOCUMENT_LABEL[profile.documentType] || 'Documento'} <span className="font-semibold text-fg">{profile.documentNumber || 'sin registrar'}</span>
+                  <span className="mt-1 block text-xs text-muted">Ya fue enviado: no se puede cambiar mientras tu perfil está en revisión o publicado.</span>
+                </p>
+              )}
+              <Input
+                label="Teléfono celular"
+                required
+                type="tel"
+                inputMode="numeric"
+                prefix={<><span aria-hidden>🇨🇴</span>+57</>}
+                value={form.phone}
+                onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                error={errorFor('phone')}
+                placeholder="300 123 4567"
+                autoComplete="tel-national"
+                hint="Para contactarte durante la revisión. Los dueños lo ven cuando confirmas una reserva."
+                className="mt-4 sm:max-w-xs"
               />
             </Card>
 
@@ -267,7 +406,8 @@ const CaregiverProfile = () => {
           </div>
 
           {/* Columna lateral: tarifa y publicación */}
-          <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
+          {/* Fija al hacer scroll, salvo cuando muestra los requisitos (sería más alta que la pantalla) */}
+          <div className={`space-y-6 lg:self-start ${!profile || canSubmit ? '' : 'lg:sticky lg:top-6'}`}>
             <Card>
               <CardHeader title="Tu tarifa" />
               <Input
@@ -295,10 +435,10 @@ const CaregiverProfile = () => {
                 <p className="text-sm font-semibold text-fg">Estado</p>
                 {profile
                   ? <Badge tone={STATUS_BADGE[status].tone} dot>{STATUS_BADGE[status].label}</Badge>
-                  : <Badge>Sin publicar</Badge>}
+                  : <Badge>Sin guardar</Badge>}
               </div>
-              <Button type="submit" size="lg" fullWidth loading={saving} disabled={(profile && !isDirty) || (!profile && user?.isVerified === false)} leftIcon={profile ? Save : Rocket}>
-                {saving ? 'Guardando...' : !profile ? 'Enviar a revisión' : status === 'rejected' ? 'Enviar de nuevo a revisión' : 'Guardar cambios'}
+              <Button type="submit" size="lg" fullWidth variant={profile && canSubmit ? 'secondary' : 'primary'} loading={saving} disabled={(profile && !isDirty) || (!profile && user?.isVerified === false)} leftIcon={Save}>
+                {saving ? 'Guardando...' : !profile ? 'Guardar y continuar' : 'Guardar cambios'}
               </Button>
               {profile && isDirty && !saving && (
                 <button type="button" onClick={() => { setForm(initial); setSubmitted(false); setServerErrors({}) }}
@@ -307,16 +447,69 @@ const CaregiverProfile = () => {
                 </button>
               )}
               {profile && !isDirty && <p className="mt-3 text-center text-xs text-muted">No hay cambios por guardar</p>}
+              {status === 'pending' && profile.submittedAt && (
+                <p className="mt-3 text-center text-xs text-muted">Solicitud enviada el {formatDate(profile.submittedAt)}</p>
+              )}
             </Card>
+
+            {(!profile || canSubmit) && (
+              <Card>
+                <CardHeader title="Requisitos" description="Todos son obligatorios para enviar tu solicitud." />
+                <ul className="space-y-2">
+                  {checklist.map(item => (
+                    <li key={item.label} className={`flex items-start gap-2 text-sm ${item.done ? 'text-soft' : 'text-muted'}`}>
+                      {item.done
+                        ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-label="Listo" />
+                        : <Circle className="mt-0.5 h-4 w-4 shrink-0" aria-label="Pendiente" />}
+                      {item.label}
+                    </li>
+                  ))}
+                </ul>
+
+                <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-line pt-4 text-xs leading-relaxed text-soft">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    onChange={e => { setConsent(e.target.checked); setSubmitError('') }}
+                    disabled={!profile}
+                    className="mt-0.5 h-4 w-4 flex-shrink-0 cursor-pointer rounded border-line bg-surface accent-brand-600"
+                  />
+                  <span>
+                    Declaro que la información y los documentos son verdaderos y autorizo a AirbnPets a tratarlos para verificar mi identidad,
+                    según la Ley 1581 de 2012. Solo los verá el equipo administrador.
+                  </span>
+                </label>
+
+                {submitError && <Alert className="mt-4">{submitError}</Alert>}
+                <Button
+                  fullWidth
+                  size="lg"
+                  className="mt-4"
+                  leftIcon={Send}
+                  loading={submitting}
+                  disabled={!ready || !consent || user?.isVerified === false}
+                  onClick={handleSubmitForReview}
+                >
+                  {status === 'rejected' ? 'Enviar de nuevo a revisión' : 'Enviar a revisión'}
+                </Button>
+                {profile && isDirty && <p className="mt-3 text-center text-xs text-muted">Guarda tus cambios antes de enviar.</p>}
+                {!profile && <p className="mt-3 text-center text-xs text-muted">Primero guarda tus datos para poder subir tus documentos.</p>}
+              </Card>
+            )}
           </div>
         </form>
       )}
 
       {!loading && !loadError && (
         <div className="mt-6 lg:w-2/3 lg:pr-4">
-          {profile
-            ? <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />
-            : <Alert tone="info">Después de enviar tu perfil podrás subir fotos de tu espacio.</Alert>}
+          {profile ? (
+            <div className="space-y-6">
+              <DocumentsEditor documents={profile.documents || []} editable={canSubmit} onChange={documents => setProfile(p => ({ ...p, documents }))} />
+              <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />
+            </div>
+          ) : (
+            <Alert tone="info">Después de guardar tus datos podrás subir tus documentos de verificación y fotos de tu espacio.</Alert>
+          )}
         </div>
       )}
     </AppLayout>

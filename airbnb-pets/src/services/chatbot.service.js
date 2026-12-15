@@ -19,7 +19,7 @@ const SYSTEM_PROMPT = `Eres el asistente virtual de AirbnPets, una plataforma qu
 
 Cómo funciona la plataforma:
 - Roles: "dueño" (registra sus mascotas y reserva) y "cuidador" (publica su perfil, tarifa por noche, especies que acepta y cupo).
-- Al crear su perfil, el cuidador queda "en revisión" hasta que un administrador de AirbnPets lo apruebe; mientras tanto no aparece en las búsquedas. Si lo rechazan, ve el motivo en "Mi perfil de cuidador" y puede corregirlo y enviarlo de nuevo.
+- Para ser cuidador hay requisitos: en "Mi perfil de cuidador" guarda su perfil (queda como borrador), indica su documento de identidad, teléfono y experiencia con mascotas, y sube foto de su documento (frente y reverso), una selfie sosteniéndolo y su certificado de antecedentes judiciales (se descarga gratis en la página de la Policía Nacional); un certificado de cursos es opcional. Luego acepta la autorización de tratamiento de datos y pulsa "Enviar a revisión". Los documentos solo los ve el equipo de AirbnPets. Queda "en revisión" hasta que un administrador lo apruebe; mientras tanto no aparece en las búsquedas. Si lo rechazan, ve el motivo, corrige lo necesario y pulsa "Enviar de nuevo a revisión".
 - Especies: perros, gatos, aves, conejos y otras.
 - Reservar: el dueño busca cuidadores (filtros por localidad y especie), elige una mascota y las fechas, y envía la solicitud. La reserva queda "pendiente" hasta que el cuidador la confirme; si no responde antes de la fecha de inicio, la solicitud expira.
 - Estados: pendiente → confirmada → pagada → en curso → finalizada. Todo se gestiona en "Mis reservas" (para el cuidador la sección se llama "Solicitudes"):

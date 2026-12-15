@@ -99,9 +99,17 @@ const Dashboard = () => {
       {/* Avisos contextuales */}
       {!loading && !isOwner && profile === null && (
         <Alert tone="warning" title="Completa tu perfil de cuidador" className="mb-6">
-          <p>Aún no apareces en las búsquedas. Crea tu perfil con tu tarifa y las mascotas que aceptas.</p>
+          <p>Aún no apareces en las búsquedas. Crea tu perfil, sube tus documentos de verificación y envía tu solicitud.</p>
           <Link to="/caregiver-profile" className="mt-2 inline-flex items-center gap-1 font-semibold text-amber-300 hover:underline">
             Crear mi perfil <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </Alert>
+      )}
+      {!loading && !isOwner && reviewStatus(profile) === 'draft' && (
+        <Alert tone="warning" title="Tu solicitud de cuidador no se ha enviado" className="mb-6">
+          <p>Completa los requisitos (documento, experiencia y archivos de verificación) y envíala a revisión.</p>
+          <Link to="/caregiver-profile" className="mt-2 inline-flex items-center gap-1 font-semibold text-amber-300 hover:underline">
+            Completar mi solicitud <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </Alert>
       )}

@@ -11,6 +11,7 @@ import { formatDate, getErrorMessage, plural } from '../../utils/format'
 const ROLE_TONE = { OWNER: 'brand', CAREGIVER: 'info', ADMIN: 'warning' }
 const REVIEW_BADGE = {
   approved: null,
+  draft: { tone: 'neutral', label: 'Solicitud sin enviar' },
   pending: { tone: 'warning', label: 'En revisión' },
   rejected: { tone: 'danger', label: 'Rechazado' },
 }

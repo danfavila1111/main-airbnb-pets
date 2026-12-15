@@ -1,9 +1,13 @@
 const prisma = require('../config/db')
+const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { revokeAllSessions } = require('./session.service')
+const { documentsInclude } = require('./caregiverRequirements.service')
 
-// Estado de revisión de un perfil de cuidador (no se guarda: se deriva de isApproved/rejectedAt)
+// Estado de revisión de un perfil de cuidador (no se guarda: se deriva de submittedAt/isApproved/rejectedAt;
+// ver services/caregiverRequirements.service.js)
 const caregiverWhere = {
-  pending: { isApproved: false, rejectedAt: null },
+  draft: { isApproved: false, rejectedAt: null, submittedAt: null },
+  pending: { isApproved: false, rejectedAt: null, submittedAt: { not: null } },
   approved: { isApproved: true },
   rejected: { isApproved: false, rejectedAt: { not: null } }
 }
@@ -15,9 +19,10 @@ const notFound = (message) => {
 }
 
 const getStats = async () => {
-  const [usersByRole, inactiveUsers, pending, approved, rejected, bookingsByStatus, paid, refunded, fees] = await Promise.all([
+  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, bookingsByStatus, paid, refunded, fees] = await Promise.all([
     prisma.user.groupBy({ by: ['role'], _count: true }),
     prisma.user.count({ where: { isActive: false } }),
+    prisma.caregiverProfile.count({ where: caregiverWhere.draft }),
     prisma.caregiverProfile.count({ where: caregiverWhere.pending }),
     prisma.caregiverProfile.count({ where: caregiverWhere.approved }),
     prisma.caregiverProfile.count({ where: caregiverWhere.rejected }),
@@ -33,7 +38,7 @@ const getStats = async () => {
 
   return {
     users: { owners: byRole.OWNER || 0, caregivers: byRole.CAREGIVER || 0, admins: byRole.ADMIN || 0, inactive: inactiveUsers },
-    caregivers: { pending, approved, rejected },
+    caregivers: { drafts, pending, approved, rejected },
     bookings: {
       PENDING: byStatus.PENDING || 0,
       CONFIRMED: byStatus.CONFIRMED || 0,
@@ -53,12 +58,15 @@ const getStats = async () => {
 
 const listCaregivers = (status) => prisma.caregiverProfile.findMany({
   where: caregiverWhere[status],
+  // El administrador sí ve los datos privados y los documentos (sin sus bytes)
+  omit: SHOW_PRIVATE_PROFILE,
   include: {
     user: { select: { id: true, fullName: true, avatarUrl: true, email: true, phone: true, isActive: true, createdAt: true } },
-    photos: { select: { id: true, caption: true }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }
+    photos: { select: { id: true, caption: true }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] },
+    ...documentsInclude
   },
-  // Pendientes: los más antiguos primero (llevan más tiempo esperando)
-  orderBy: { createdAt: status === 'pending' ? 'asc' : 'desc' }
+  // En revisión: los que llevan más tiempo esperando primero
+  orderBy: status === 'pending' ? { submittedAt: 'asc' } : { createdAt: 'desc' }
 })
 
 const findProfile = async (id) => {
@@ -70,6 +78,7 @@ const findProfile = async (id) => {
 const approveCaregiver = async (id) => {
   const profile = await findProfile(id)
   if (profile.isApproved) throw new Error('Este cuidador ya está aprobado')
+  if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
   return prisma.caregiverProfile.update({
     where: { id },
     data: { isApproved: true, rejectedAt: null, rejectionReason: null }
@@ -81,6 +90,7 @@ const rejectCaregiver = async (id, reason) => {
   const profile = await findProfile(id)
   if (profile.isApproved) throw new Error('No se puede rechazar un cuidador ya aprobado')
   if (profile.rejectedAt) throw new Error('Este perfil ya fue rechazado')
+  if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
   return prisma.caregiverProfile.update({
     where: { id },
     data: { rejectedAt: new Date(), rejectionReason: reason }
@@ -101,7 +111,7 @@ const listUsers = ({ search, role }) => {
     },
     select: {
       id: true, fullName: true, avatarUrl: true, email: true, phone: true, role: true, isActive: true, createdAt: true,
-      caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true } },
+      caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true, submittedAt: true } },
       _count: { select: { pets: { where: { isActive: true } }, bookingsAsOwner: true, bookingsAsCaregiver: true } }
     },
     orderBy: { createdAt: 'desc' },

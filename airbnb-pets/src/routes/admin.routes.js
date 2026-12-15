@@ -1,16 +1,18 @@
 const express = require('express')
 const admin = require('../controllers/admin.controller')
 const { authenticate, authorize } = require('../middlewares/auth.middleware')
+const { serveDocumentForAdmin } = require('../controllers/caregiverDocument.controller')
 
 const router = express.Router()
 
-// Todo el panel es solo para administradores (las cuentas ADMIN se crean con el seed, no al registrarse)
+// Todo el panel es solo para administradores (las cuentas ADMIN se crean con el seed o con npm run admin:create, no al registrarse)
 router.use(authenticate, authorize('ADMIN'))
 
 router.get('/stats', admin.getStats)
 router.get('/caregivers', admin.listCaregivers)
 router.patch('/caregivers/:id/approve', admin.approveCaregiver)
 router.patch('/caregivers/:id/reject', admin.rejectCaregiver)
+router.get('/caregivers/:id/documents/:type', serveDocumentForAdmin)
 router.get('/users', admin.listUsers)
 router.patch('/users/:id/status', admin.setUserStatus)
 

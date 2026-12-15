@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { X, AlertTriangle } from 'lucide-react'
 import Button from './Button'
 
-const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg' }
+const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-3xl' }
 
 const Modal = ({ open, onClose, title, description, size = 'md', children, footer, closeDisabled = false }) => {
   const panelRef = useRef(null)

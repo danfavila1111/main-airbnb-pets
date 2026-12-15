@@ -49,10 +49,21 @@ model CaregiverProfile {
   isApproved       Boolean  @default(false) @map("is_approved")
   rejectedAt       DateTime? @map("rejected_at")
   rejectionReason  String?  @map("rejection_reason")
+  // Requisitos para ser cuidador (ver services/caregiverRequirements.service.js).
+  // documentType, documentNumber y dataConsentAt son privados: el cliente de Prisma los omite
+  // salvo que se pidan con omit: PRIVATE_PROFILE (solo el propio cuidador y el administrador).
+  documentType     String?  @map("document_type")
+  documentNumber   String?  @map("document_number")
+  experienceYears  Int?     @map("experience_years")
+  experience       String?
+  // null = borrador (aún no lo envía a revisión)
+  submittedAt      DateTime? @map("submitted_at")
+  dataConsentAt    DateTime? @map("data_consent_at")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  user   User             @relation(fields: [userId], references: [id])
-  photos CaregiverPhoto[]
+  user      User                @relation(fields: [userId], references: [id])
+  photos    CaregiverPhoto[]
+  documents CaregiverDocument[]
 
   @@map("caregiver_profiles")
 }
@@ -260,4 +271,27 @@ model CaregiverPhoto {
 
   @@index([profileId])
   @@map("caregiver_photos")
+}
+
+// Documentos de verificación del cuidador. Privados: solo los ven el cuidador y el administrador.
+model CaregiverDocument {
+  id         String                @id @default(uuid())
+  profileId  String                @map("profile_id")
+  type       CaregiverDocumentType
+  data       Bytes
+  mimeType   String                @map("mime_type")
+  uploadedAt DateTime              @default(now()) @map("uploaded_at")
+
+  profile CaregiverProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, type])
+  @@map("caregiver_documents")
+}
+
+enum CaregiverDocumentType {
+  ID_FRONT
+  ID_BACK
+  SELFIE
+  BACKGROUND_CHECK
+  CERTIFICATE
 }

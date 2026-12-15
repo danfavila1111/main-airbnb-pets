@@ -40,4 +40,4 @@ const sendImage = (res, { data, mimeType }) => {
   res.send(data)
 }
 
-module.exports = { MAX_IMAGE_BYTES, validateImage, readImage, sendImage }
+module.exports = { MAX_IMAGE_BYTES, detectImageType, badRequest, validateImage, readImage, sendImage }

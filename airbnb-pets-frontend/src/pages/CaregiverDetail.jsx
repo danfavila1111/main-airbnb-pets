@@ -272,6 +272,18 @@ const CaregiverDetail = () => {
               <p className="whitespace-pre-line text-sm leading-relaxed text-soft">{caregiver.bio}</p>
             </Card>
 
+            {caregiver.experience && (
+              <Card>
+                <CardHeader
+                  title="Experiencia con mascotas"
+                  action={caregiver.experienceYears != null && (
+                    <Badge tone="brand">{caregiver.experienceYears === 0 ? 'Menos de 1 año' : `${caregiver.experienceYears}${caregiver.experienceYears >= 30 ? '+' : ''} año${caregiver.experienceYears === 1 ? '' : 's'}`}</Badge>
+                  )}
+                />
+                <p className="whitespace-pre-line text-sm leading-relaxed text-soft">{caregiver.experience}</p>
+              </Card>
+            )}
+
             {caregiver.photos?.length > 0 && (
               <Card>
                 <CardHeader title="Su espacio" description="Haz clic en una foto para verla en grande." />

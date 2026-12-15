@@ -10,6 +10,6 @@ const userStatusSchema = z.object({
   isActive: z.boolean({ error: 'Estado inválido' })
 })
 
-const CAREGIVER_STATUSES = ['pending', 'approved', 'rejected']
+const CAREGIVER_STATUSES = ['pending', 'approved', 'rejected', 'draft']
 
 module.exports = { rejectCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES }

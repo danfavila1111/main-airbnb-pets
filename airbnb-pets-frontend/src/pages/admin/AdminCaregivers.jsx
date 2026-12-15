@@ -1,21 +1,99 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, X, ExternalLink, MapPin, Mail, Phone, RefreshCw, CalendarDays } from 'lucide-react'
+import { AlertTriangle, Check, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, Card, EmptyState, Modal, Skeleton, Textarea } from '../../components/ui'
 import { useToast } from '../../context/ToastContext'
-import { approveCaregiver, getAdminCaregivers, rejectCaregiver } from '../../services/admin.service'
-import { SPECIES_MAP } from '../../constants'
+import { approveCaregiver, fetchAdminCaregiverDocument, getAdminCaregivers, rejectCaregiver } from '../../services/admin.service'
+import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, SPECIES_MAP } from '../../constants'
 import PhotoGallery from '../../components/PhotoGallery'
+import DocumentViewer from '../../components/DocumentViewer'
 import { firstName, formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel } from '../../utils/format'
 
 const TABS = [
   { key: 'pending', label: 'En revisión', empty: 'No hay cuidadores esperando revisión.' },
   { key: 'approved', label: 'Aprobados', empty: 'Todavía no hay cuidadores aprobados.' },
   { key: 'rejected', label: 'Rechazados', empty: 'No hay perfiles rechazados.' },
+  { key: 'draft', label: 'Sin enviar', empty: 'Nadie tiene una solicitud a medio completar.' },
 ]
 
-const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
+const yearsLabel = (n) => (n === 0 ? 'menos de 1 año' : `${n}${n >= 30 ? '+' : ''} año${n === 1 ? '' : 's'}`)
+
+// Datos de verificación: documento, experiencia, autorización y archivos (privados)
+const Verification = ({ profile: p, onView }) => {
+  const byType = Object.fromEntries((p.documents || []).map(d => [d.type, d]))
+  const missing = CAREGIVER_DOCUMENTS.filter(d => d.required && !byType[d.type])
+  return (
+    <div className="mt-4 rounded-xl border border-line p-4">
+      <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+        <ShieldCheck className="h-3.5 w-3.5" />Verificación (privado)
+      </p>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        <div className="flex items-center gap-2">
+          <IdCard className="h-4 w-4 shrink-0 text-muted" />
+          <dt className="sr-only">Documento</dt>
+          <dd className="text-soft">
+            {p.documentNumber
+              ? <>{ID_DOCUMENT_LABEL[p.documentType] || p.documentType} <span className="font-semibold text-fg">{p.documentNumber}</span></>
+              : <span className="italic text-muted">Sin documento registrado</span>}
+          </dd>
+        </div>
+        <div className="flex items-center gap-2">
+          <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
+          <dt className="sr-only">Autorización de datos</dt>
+          <dd className="text-soft">
+            {p.dataConsentAt ? <>Autorizó el tratamiento de datos el {formatDate(p.dataConsentAt)}</> : <span className="italic text-muted">Sin autorización de datos</span>}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-3">
+        <p className="text-sm font-semibold text-fg">
+          Experiencia{p.experienceYears != null && <span className="font-normal text-muted"> · {yearsLabel(p.experienceYears)}</span>}
+        </p>
+        {p.experience
+          ? <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-soft">{p.experience}</p>
+          : <p className="mt-1 text-sm italic text-muted">Sin descripción de experiencia.</p>}
+      </div>
+
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {CAREGIVER_DOCUMENTS.map(doc => {
+          const current = byType[doc.type]
+          if (!current && !doc.required) return null
+          return (
+            <li key={doc.type}>
+              {current ? (
+                <button
+                  type="button"
+                  onClick={() => onView(p, doc)}
+                  className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm transition hover:border-brand-500/50 hover:bg-tint/5"
+                >
+                  {current.mimeType === 'application/pdf' ? <FileText className="h-4 w-4 shrink-0 text-brand-300" /> : <Eye className="h-4 w-4 shrink-0 text-brand-300" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-fg">{doc.label}</span>
+                    <span className="block text-xs text-muted">Subido el {formatDate(current.uploadedAt)}</span>
+                  </span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-3 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-muted">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span className="truncate">{doc.label}: falta</span>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {missing.length > 0 && p.submittedAt && (
+        <p className="mt-3 text-xs text-amber-300">
+          Le faltan documentos obligatorios{p.isApproved ? ' (fue aprobado antes de que existieran los requisitos)' : ''}.
+        </p>
+      )}
+    </div>
+  )
+}
+
+const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject, onView }) => (
   <Card>
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <Avatar name={p.user.fullName} src={p.user.avatarUrl} size="lg" />
@@ -26,9 +104,11 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
         </div>
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
           <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{p.user.email}</span>
-          {p.user.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{p.user.phone}</span>}
+          {p.user.phone
+            ? <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{p.user.phone}</span>
+            : <span className="flex items-center gap-1.5 italic"><Phone className="h-3.5 w-3.5" />Sin teléfono</span>}
           <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{locationLabel(p)}{p.address ? ` · ${p.address}` : ''}</span>
-          <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />Enviado el {formatDate(p.createdAt)}</span>
+          <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />{p.submittedAt ? `Enviado el ${formatDate(p.submittedAt)}` : `Creado el ${formatDate(p.createdAt)}, sin enviar`}</span>
         </div>
       </div>
       <div className="sm:text-right">
@@ -47,6 +127,8 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
       ? <p className="mt-4 whitespace-pre-wrap rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed text-soft">{p.bio}</p>
       : <p className="mt-4 text-sm italic text-muted">Sin descripción.</p>}
 
+    <Verification profile={p} onView={onView} />
+
     {p.photos?.length > 0
       ? <div className="mt-4"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Fotos de su espacio ({p.photos.length})</p><PhotoGallery photos={p.photos} /></div>
       : <p className="mt-4 text-xs text-muted">Sin fotos de su espacio.</p>}
@@ -64,6 +146,9 @@ const CaregiverCard = ({ profile: p, status, busy, onApprove, onReject }) => (
           <Button variant="success" size="sm" leftIcon={Check} loading={busy} onClick={() => onApprove(p)}>Aprobar</Button>
           <Button variant="danger-ghost" size="sm" leftIcon={X} disabled={busy} onClick={() => onReject(p)}>Rechazar</Button>
         </>
+      )}
+      {status === 'draft' && (
+        <p className="text-xs text-muted">Aún no envía su solicitud: podrás aprobarla o rechazarla cuando la envíe.</p>
       )}
       {status === 'approved' && (
         <Button to={`/caregivers/${p.id}`} variant="secondary" size="sm" leftIcon={ExternalLink}>Ver perfil público</Button>
@@ -87,6 +172,7 @@ const AdminCaregivers = () => {
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
   const [rejecting, setRejecting] = useState(false)
+  const [viewing, setViewing] = useState(null)
 
   const load = async () => {
     setLoading(true)
@@ -179,10 +265,17 @@ const AdminCaregivers = () => {
       ) : (
         <div className="space-y-4">
           {items.map(p => (
-            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} />
+            <CaregiverCard key={p.id} profile={p} status={tab} busy={busyId === p.id} onApprove={handleApprove} onReject={openReject} onView={(profile, doc) => setViewing({ profile, doc })} />
           ))}
         </div>
       )}
+
+      <DocumentViewer
+        open={!!viewing}
+        onClose={() => setViewing(null)}
+        title={viewing && `${viewing.doc.label} · ${viewing.profile.user.fullName}`}
+        load={() => fetchAdminCaregiverDocument(viewing.profile.id, viewing.doc.type)}
+      />
 
       <Modal
         open={!!rejectTarget}
@@ -204,7 +297,7 @@ const AdminCaregivers = () => {
             required
             value={reason}
             onChange={e => { setReason(e.target.value); setReasonError('') }}
-            placeholder="Ej. Describe mejor el espacio donde recibirás a las mascotas."
+            placeholder="Ej. La foto de tu cédula no se lee bien; sube una más nítida."
             rows={4}
             maxLength={300}
             error={reasonError}

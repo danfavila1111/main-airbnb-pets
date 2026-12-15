@@ -23,7 +23,8 @@ const handleError = (res, error, fallbackStatus = 500) => {
     console.error(error)
     return res.status(500).json({ error: 'Error interno del servidor' })
   }
-  return res.status(fallbackStatus).json({ error: error.message })
+  // error.fields (opcional): errores por campo, igual que los de Zod
+  return res.status(fallbackStatus).json({ error: error.message, ...(error.fields && { fields: error.fields }) })
 }
 
 module.exports = { handleError, formatZodError }

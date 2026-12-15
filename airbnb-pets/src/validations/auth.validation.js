@@ -59,6 +59,7 @@ const resetPasswordSchema = resetTokenSchema.extend({
 
 module.exports = {
   passwordSchema,
+  phoneSchema,
   forgotPasswordSchema,
   resetTokenSchema,
   resetPasswordSchema,

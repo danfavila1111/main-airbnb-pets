@@ -6,6 +6,7 @@
 require('dotenv').config()
 const prisma = require('../src/config/db')
 const { hashPassword } = require('../src/utils/hash')
+const { sampleDocuments } = require('./sampleDocuments')
 
 const TEST_PASSWORD = 'Prueba123@'
 const PLATFORM_FEE_PERCENT = 0.15
@@ -37,6 +38,7 @@ const OWNERS = [
 const CAREGIVERS = [
   {
     email: 'cuidador1@prueba.com', fullName: 'Diego Cuidador', phone: '+573002220001',
+    identity: { documentType: 'CC', documentNumber: '1010101001', experienceYears: 5, experience: 'Cuido perros y gatos de amigos y vecinos desde hace 5 años. He tenido perros toda mi vida y sé manejar paseos con varios a la vez.' },
     profile: {
       bio: 'Paseador y cuidador de perros y gatos desde hace 5 años. Vivo en una casa con patio cerrado y trabajo desde casa, así que tu mascota nunca estará sola.',
       city: 'Bogotá', locality: 'Chapinero', address: 'Chapinero Alto', pricePerNight: 55000, maxPets: 3, acceptedPetTypes: ['DOG', 'CAT'],
@@ -44,6 +46,7 @@ const CAREGIVERS = [
   },
   {
     email: 'cuidador2@prueba.com', fullName: 'Elena Cuidadora', phone: '+573002220002',
+    identity: { documentType: 'CC', documentNumber: '1010101002', experienceYears: 8, experience: 'Médica veterinaria con 8 años de práctica en clínica de pequeñas especies. Administro medicamentos y atiendo mascotas con enfermedades crónicas.' },
     profile: {
       bio: 'Veterinaria de profesión. Recibo todo tipo de mascotas y puedo administrar medicamentos. Apartamento amplio con zona verde cerca.',
       city: 'Bogotá', locality: 'Usaquén', address: 'Cedritos', pricePerNight: 70000, maxPets: 2, acceptedPetTypes: ['DOG', 'CAT', 'RABBIT', 'BIRD', 'OTHER'],
@@ -51,6 +54,7 @@ const CAREGIVERS = [
   },
   {
     email: 'cuidador3@prueba.com', fullName: 'Fabián Cuidador', phone: '+573002220003',
+    identity: { documentType: 'CE', documentNumber: 'E1234567', experienceYears: 3, experience: 'Trabajé 3 años en una tienda de mascotas exóticas cuidando aves, conejos y reptiles: limpieza de jaulas, terrarios y dietas.' },
     profile: {
       bio: 'Especialista en mascotas pequeñas: aves, conejos, hámsters y tortugas. Tengo experiencia con jaulas, terrarios y dietas especiales.',
       city: 'Bogotá', locality: 'Kennedy', address: 'Castilla', pricePerNight: 45000, maxPets: 4, acceptedPetTypes: ['BIRD', 'RABBIT', 'OTHER'],
@@ -59,6 +63,7 @@ const CAREGIVERS = [
   // En revisión: el administrador puede aprobarlo o rechazarlo (el seed lo deja pendiente cada vez)
   {
     email: 'cuidador4@prueba.com', fullName: 'Gloria Cuidadora', phone: '+573002220004', pending: true,
+    identity: { documentType: 'CC', documentNumber: '1010101004', experienceYears: 2, experience: 'Paseo perros grandes en mi barrio hace 2 años y soy voluntaria en una fundación de rescate animal los fines de semana.' },
     profile: {
       bio: 'Estudiante de zootecnia. Me encantan los perros grandes y tengo un apartamento con balcón amplio cerca del parque Simón Bolívar.',
       city: 'Bogotá', locality: 'Teusaquillo', address: 'Galerías', pricePerNight: 50000, maxPets: 1, acceptedPetTypes: ['DOG'],
@@ -123,12 +128,23 @@ const main = async () => {
   for (const c of CAREGIVERS) {
     const user = await upsertUser(c, 'CAREGIVER', passwordHash)
     caregivers[c.email] = user
-    const review = { isApproved: !c.pending, rejectedAt: null, rejectionReason: null }
-    await prisma.caregiverProfile.upsert({
+    // Todos cumplen los requisitos y ya enviaron su solicitud (cuidador4 queda en revisión)
+    const submitted = new Date(Date.now() - 2 * DAY_MS)
+    const review = { isApproved: !c.pending, rejectedAt: null, rejectionReason: null, submittedAt: submitted, dataConsentAt: submitted }
+    const profile = await prisma.caregiverProfile.upsert({
       where: { userId: user.id },
-      update: { ...c.profile, ...review },
-      create: { ...c.profile, userId: user.id, ...review },
+      update: { ...c.profile, ...c.identity, ...review },
+      create: { ...c.profile, ...c.identity, userId: user.id, ...review },
     })
+    for (const doc of sampleDocuments({ fullName: c.fullName, documentNumber: c.identity.documentNumber })) {
+      await prisma.caregiverDocument.upsert({
+        where: { profileId_type: { profileId: profile.id, type: doc.type } },
+        update: { data: doc.data, mimeType: doc.mimeType },
+        create: { ...doc, profileId: profile.id },
+      })
+    }
+    // Certificados opcionales subidos durante las pruebas
+    await prisma.caregiverDocument.deleteMany({ where: { profileId: profile.id, type: 'CERTIFICATE' } })
   }
 
   await upsertUser(ADMIN, 'ADMIN', passwordHash)

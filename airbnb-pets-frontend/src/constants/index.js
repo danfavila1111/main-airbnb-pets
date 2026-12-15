@@ -25,9 +25,28 @@ export const BOOKING_STATUS = {
   CANCELLED: { label: 'Cancelada', tone: 'danger' },
 }
 
-// Estado de revisión de un perfil de cuidador por el administrador ('approved' | 'pending' | 'rejected')
+// Estado de revisión de un perfil de cuidador ('draft' | 'pending' | 'approved' | 'rejected').
+// draft = guardado pero sin enviar a revisión (mismo criterio que el backend: caregiverRequirements.service.js)
 export const reviewStatus = (profile) =>
-  !profile ? null : profile.isApproved ? 'approved' : profile.rejectedAt ? 'rejected' : 'pending'
+  !profile ? null : profile.isApproved ? 'approved' : profile.rejectedAt ? 'rejected' : profile.submittedAt ? 'pending' : 'draft'
+
+// Requisitos para ser cuidador (mismos tipos y orden que el backend: caregiverRequirements.service.js)
+export const CAREGIVER_DOCUMENTS = [
+  { type: 'ID_FRONT', label: 'Documento de identidad (frente)', hint: 'Foto o PDF donde se lean tu nombre, número y foto.', required: true },
+  { type: 'ID_BACK', label: 'Documento de identidad (reverso)', hint: 'Foto o PDF del reverso del mismo documento.', required: true },
+  { type: 'SELFIE', label: 'Selfie con tu documento', hint: 'Una foto tuya sosteniendo el documento junto a tu cara.', required: true, imageOnly: true },
+  { type: 'BACKGROUND_CHECK', label: 'Certificado de antecedentes judiciales', hint: 'Descárgalo gratis en la página de la Policía Nacional (PDF o captura).', required: true, link: 'https://antecedentes.policia.gov.co:7005/WebJudicial/' },
+  { type: 'CERTIFICATE', label: 'Certificado de cursos o estudios', hint: 'Opcional: primeros auxilios veterinarios, adiestramiento, veterinaria…', required: false },
+]
+
+// Mismos tipos que valida el backend (validations/caregiver.validation.js)
+export const ID_DOCUMENT_TYPES = [
+  { value: 'CC', label: 'Cédula de ciudadanía' },
+  { value: 'CE', label: 'Cédula de extranjería' },
+  { value: 'PPT', label: 'Permiso por Protección Temporal (PPT)' },
+  { value: 'PA', label: 'Pasaporte' },
+]
+export const ID_DOCUMENT_LABEL = Object.fromEntries(ID_DOCUMENT_TYPES.map(t => [t.value, t.label]))
 
 // Página de inicio de cada rol (el administrador no usa el panel de dueños/cuidadores)
 export const homeFor = (role) => (role === 'ADMIN' ? '/admin' : '/dashboard')

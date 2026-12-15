@@ -4,6 +4,8 @@ const { updateMeSchema } = require('../validations/auth.validation')
 const { findUserByEmail, publicUser } = require('../services/auth.service')
 const { handleError } = require('../utils/errors')
 const { photosInclude, withPhotos } = require('./caregiverPhoto.controller')
+const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
+const { documentsInclude } = require('../services/caregiverRequirements.service')
 const { createSession, revokeAllSessions } = require('../services/session.service')
 const { setRefreshCookie } = require('../utils/sessionCookie')
 const { sendVerificationEmail } = require('../services/emailVerification.service')
@@ -20,7 +22,8 @@ const getMe = async (req, res) => {
         role: true,
         isVerified: true,
         createdAt: true,
-        caregiverProfile: { include: photosInclude }
+        // El propio cuidador ve sus datos privados y sus documentos (sin los bytes)
+        caregiverProfile: { omit: SHOW_PRIVATE_PROFILE, include: { ...photosInclude, ...documentsInclude } }
       }
     })
 
