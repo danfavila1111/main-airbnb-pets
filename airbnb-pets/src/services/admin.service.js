@@ -87,7 +87,8 @@ const approveCaregiver = async (id) => {
   if (!profile.submittedAt) throw new Error('Este perfil aún no se ha enviado a revisión')
   return prisma.caregiverProfile.update({
     where: { id },
-    data: { isApproved: true, rejectedAt: null, rejectionReason: null }
+    // Desde aquí corre el plazo para borrar sus documentos (documentRetention.service.js)
+    data: { isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null }
   })
 }
 

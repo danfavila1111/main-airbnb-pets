@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Ban, Check, RotateCcw, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, Check, RotateCcw, Trash2, X, ExternalLink, Eye, FileText, IdCard, MapPin, Mail, Phone, RefreshCw, CalendarDays, ShieldCheck } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton, Spinner, Textarea } from '../../components/ui'
 import { useSocketEvent } from '../../context/SocketContext'
@@ -37,7 +37,9 @@ const yearsLabel = (n) => (n === 0 ? 'menos de 1 año' : `${n}${n >= 30 ? '+' : 
 // Datos de verificación: documento, experiencia, autorización y archivos (privados)
 const Verification = ({ profile: p, onView }) => {
   const byType = Object.fromEntries((p.documents || []).map(d => [d.type, d]))
-  const missing = CAREGIVER_DOCUMENTS.filter(d => d.required && !byType[d.type])
+  // Si se borraron por el plazo de retención no se muestran como "faltantes"
+  const purged = !!p.documentsPurgedAt && !(p.documents || []).length
+  const missing = purged ? [] : CAREGIVER_DOCUMENTS.filter(d => d.required && !byType[d.type])
   return (
     <div className="mt-4 rounded-xl border border-line p-4">
       <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -71,6 +73,12 @@ const Verification = ({ profile: p, onView }) => {
           : <p className="mt-1 text-sm italic text-muted">Sin descripción de experiencia.</p>}
       </div>
 
+      {purged ? (
+        <p className="mt-4 flex items-center gap-2 rounded-xl bg-surface px-3 py-2.5 text-sm text-muted">
+          <Trash2 className="h-4 w-4 shrink-0" />
+          Documentos borrados el {formatDate(p.documentsPurgedAt)} por el plazo de retención.
+        </p>
+      ) : (
       <ul className="mt-4 grid gap-2 sm:grid-cols-2">
         {CAREGIVER_DOCUMENTS.map(doc => {
           const current = byType[doc.type]
@@ -99,6 +107,10 @@ const Verification = ({ profile: p, onView }) => {
           )
         })}
       </ul>
+      )}
+      {p.documentsDeleteAt && (p.documents || []).length > 0 && (
+        <p className="mt-3 text-xs text-muted">Los documentos se borrarán automáticamente el {formatDate(p.documentsDeleteAt)}.</p>
+      )}
       {missing.length > 0 && p.submittedAt && (
         <p className="mt-3 text-xs text-amber-300">
           Le faltan documentos obligatorios{p.isApproved ? ' (fue aprobado antes de que existieran los requisitos)' : ''}.

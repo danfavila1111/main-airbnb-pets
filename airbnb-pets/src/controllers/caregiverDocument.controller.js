@@ -58,6 +58,8 @@ const uploadDocument = async (req, res) => {
       create: { profileId: profile.id, type, data: req.body, mimeType },
       select: documentSelect
     })
+    // Si sus documentos se habían borrado por el plazo de retención, ya está subiendo otros
+    if (profile.documentsPurgedAt) await prisma.caregiverProfile.update({ where: { id: profile.id }, data: { documentsPurgedAt: null } })
     res.json(document)
   } catch (error) {
     handleError(res, error, error.status || 500)

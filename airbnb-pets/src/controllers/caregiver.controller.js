@@ -100,7 +100,7 @@ const submitProfile = async (req, res) => {
     const now = new Date()
     await prisma.caregiverProfile.update({
       where: { id: profile.id },
-      data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null }
+      data: { submittedAt: now, dataConsentAt: now, rejectedAt: null, rejectionReason: null, documentsPurgedAt: null }
     })
 
     res.json(await getOwnProfile(req.user.id))

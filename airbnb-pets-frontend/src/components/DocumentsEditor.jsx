@@ -23,7 +23,8 @@ const prepareFile = async (file, imageOnly) => {
 
 // Documentos de verificación del cuidador (en "Mi perfil de cuidador"). Se guardan al instante,
 // aparte del formulario. documents: [{ type, mimeType, uploadedAt }]; editable: borrador o rechazado.
-const DocumentsEditor = ({ documents, editable, onChange }) => {
+// deleteAt / purgedAt: cuándo se borrarán o se borraron por el plazo de retención (lo calcula el backend).
+const DocumentsEditor = ({ documents, editable, onChange, deleteAt, purgedAt }) => {
   const toast = useToast()
   const inputs = useRef({})
   const [busy, setBusy] = useState(null)
@@ -73,7 +74,22 @@ const DocumentsEditor = ({ documents, editable, onChange }) => {
         action={<Badge className="whitespace-nowrap" tone={requiredDone === requiredCount ? 'success' : 'warning'}>{requiredDone}/{requiredCount} obligatorios</Badge>}
       />
 
-      {!editable && (
+      {purgedAt && documents.length === 0 && (
+        <p className="mb-4 flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
+          <Trash2 className="h-4 w-4 shrink-0" />
+          <span>
+            Por tu seguridad, tus documentos se borraron el {formatDate(purgedAt)}, un tiempo después de la revisión.
+            {editable && ' Súbelos de nuevo para enviar tu solicitud.'}
+          </span>
+        </p>
+      )}
+      {deleteAt && documents.length > 0 && (
+        <p className="mb-4 flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
+          <Trash2 className="h-4 w-4 shrink-0" />
+          Por tu seguridad, se borrarán automáticamente el {formatDate(deleteAt)}.
+        </p>
+      )}
+      {!editable && documents.length > 0 && (
         <p className="mb-4 flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
           <Lock className="h-4 w-4 shrink-0" />
           Tus documentos ya fueron enviados: solo se pueden cambiar si tu solicitud es rechazada.

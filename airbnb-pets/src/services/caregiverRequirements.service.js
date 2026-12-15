@@ -1,6 +1,7 @@
 const prisma = require('../config/db')
 const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { photosInclude, withPhotos } = require('../controllers/caregiverPhoto.controller')
+const { withRetention } = require('./documentRetention.service')
 
 // Requisitos para ser cuidador. Flujo del perfil:
 //   borrador (draft) → el cuidador completa sus datos y sube los documentos
@@ -11,6 +12,7 @@ const { photosInclude, withPhotos } = require('../controllers/caregiverPhoto.con
 //   Mientras está suspendido no aparece en las búsquedas (isApproved vuelve a false).
 // Los documentos y los datos de identidad solo se pueden cambiar en borrador o rechazado.
 // Los perfiles aprobados antes de existir los requisitos se conservan tal cual.
+// Los documentos se borran un tiempo después de aprobar o rechazar (services/documentRetention.service.js).
 
 // Mismo orden y textos en el frontend (constants/index.js: CAREGIVER_DOCUMENTS)
 const DOCUMENTS = {
@@ -67,7 +69,7 @@ const getOwnProfile = async (userId, db = prisma) => {
     omit: SHOW_PRIVATE_PROFILE,
     include: { ...photosInclude, ...documentsInclude }
   })
-  return withPhotos(profile)
+  return withRetention(withPhotos(profile))
 }
 
 module.exports = {

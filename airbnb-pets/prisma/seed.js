@@ -130,7 +130,10 @@ const main = async () => {
     caregivers[c.email] = user
     // Todos cumplen los requisitos y ya enviaron su solicitud (cuidador4 queda en revisión)
     const submitted = new Date(Date.now() - 2 * DAY_MS)
-    const review = { isApproved: !c.pending, rejectedAt: null, rejectionReason: null, submittedAt: submitted, dataConsentAt: submitted }
+    const review = {
+      isApproved: !c.pending, approvedAt: c.pending ? null : submitted, rejectedAt: null, rejectionReason: null,
+      submittedAt: submitted, dataConsentAt: submitted, suspendedAt: null, suspensionReason: null, documentsPurgedAt: null,
+    }
     const profile = await prisma.caregiverProfile.upsert({
       where: { userId: user.id },
       update: { ...c.profile, ...c.identity, ...review },

@@ -6,6 +6,7 @@ const { handleError } = require('../utils/errors')
 const { photosInclude, withPhotos } = require('./caregiverPhoto.controller')
 const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { documentsInclude } = require('../services/caregiverRequirements.service')
+const { withRetention } = require('../services/documentRetention.service')
 const { createSession, revokeAllSessions } = require('../services/session.service')
 const { setRefreshCookie } = require('../utils/sessionCookie')
 const { sendVerificationEmail } = require('../services/emailVerification.service')
@@ -28,7 +29,7 @@ const getMe = async (req, res) => {
     })
 
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' })
-    res.json({ ...user, caregiverProfile: withPhotos(user.caregiverProfile) })
+    res.json({ ...user, caregiverProfile: withRetention(withPhotos(user.caregiverProfile)) })
   } catch (error) {
     handleError(res, error)
   }

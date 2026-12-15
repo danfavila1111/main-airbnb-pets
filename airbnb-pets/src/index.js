@@ -16,6 +16,7 @@ const reviewRoutes = require('./routes/review.routes')
 const messageRoutes = require('./routes/message.routes')
 const chatbotRoutes = require('./routes/chatbot.routes')
 const adminRoutes = require('./routes/admin.routes')
+const { scheduleDocumentPurge } = require('./services/documentRetention.service')
 const devRoutes = require('./routes/dev.routes')
 const statsRoutes = require('./routes/stats.routes')
 
@@ -82,4 +83,6 @@ if (process.env.NODE_ENV !== 'production') {
 
 httpServer.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`)
+  // Borra los documentos de verificación cuyo plazo de retención venció
+  scheduleDocumentPurge()
 })

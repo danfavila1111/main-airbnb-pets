@@ -483,7 +483,7 @@ const CaregiverProfile = () => {
                   />
                   <span>
                     Declaro que la información y los documentos son verdaderos y autorizo a AirbnPets a tratarlos para verificar mi identidad,
-                    según la Ley 1581 de 2012. Solo los verá el equipo administrador.
+                    según la Ley 1581 de 2012. Solo los verá el equipo administrador y se borrarán automáticamente un tiempo después de la revisión.
                   </span>
                 </label>
 
@@ -511,7 +511,13 @@ const CaregiverProfile = () => {
         <div className="mt-6 lg:w-2/3 lg:pr-4">
           {profile ? (
             <div className="space-y-6">
-              <DocumentsEditor documents={profile.documents || []} editable={canSubmit} onChange={documents => setProfile(p => ({ ...p, documents }))} />
+              <DocumentsEditor
+                documents={profile.documents || []}
+                editable={canSubmit}
+                deleteAt={profile.documentsDeleteAt}
+                purgedAt={profile.documentsPurgedAt}
+                onChange={documents => setProfile(p => ({ ...p, documents, documentsPurgedAt: null }))}
+              />
               <GalleryEditor photos={profile.photos || []} onChange={photos => setProfile(p => ({ ...p, photos }))} />
             </div>
           ) : (
