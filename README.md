@@ -20,18 +20,14 @@ Plataforma que conecta dueños de mascotas con cuidadores de confianza en **Bogo
 
 Requisitos: Node 20+ y PostgreSQL.
 
-```bash
-# Backend (puerto 3000) — requiere airbnb-pets/.env con DATABASE_URL y secretos JWT
-cd airbnb-pets
-npm install
-npx prisma migrate deploy
-npm run seed        # cuentas de prueba (contraseña: Prueba123@)
-npm run dev
+Requiere `airbnb-pets/.env` con `DATABASE_URL` y los secretos JWT. Desde la raíz del repo:
 
-# Frontend (puerto 5173)
-cd airbnb-pets-frontend
-npm install
-npm run dev
+```bash
+npm run install:all   # dependencias del backend y del frontend (solo la primera vez)
+npm run seed          # cuentas de prueba (contraseña: Prueba123@)
+npm run dev           # backend (3000) y frontend (5173) juntos; Ctrl+C detiene los dos
 ```
+
+`npm run dev` comprueba que PostgreSQL responda y que los puertos estén libres, aplica las migraciones pendientes y regenera Prisma si cambió el esquema. `npm run dev:sin-correos` arranca sin enviar correos reales. Otros: `npm test` (pruebas del backend) y `npm run build` (compila el frontend).
 
 Cuentas de prueba: `cliente1@prueba.com` … `cliente3@prueba.com` y `cuidador1@prueba.com` … `cuidador3@prueba.com`.
