@@ -12,7 +12,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Backend: `npm run dev`, `npx prisma migrate deploy`, `npx prisma generate` (detener el servidor antes: Windows bloquea el .dll), `npm run seed [-- --reset]`.
 - Frontend: `npm run dev`. Para verificar: `./node_modules/.bin/vite build` (no `npx vite`, que baja Vite 8).
 - Migraciones: SQL a mano en `prisma/migrations/<ts>_<nombre>/`.
-- Cuentas del seed: `cliente{1,2,3}@prueba.com`, `cuidador{1,2,3}@prueba.com` (aprobados), `cuidador4@prueba.com` (en revisión) y `admin@prueba.com`, todas con contraseña `Prueba123@`. Las cuentas ADMIN solo se crean con el seed. Para dos sesiones a la vez: `localhost:5173` y `127.0.0.1:5173`.
+- Cuentas del seed: `cliente{1,2,3}@prueba.com`, `cuidador{1,2,3}@prueba.com` (aprobados), `cuidador4@prueba.com` (en revisión) y `admin@prueba.com`, todas con contraseña `Prueba123@`. Las cuentas ADMIN solo se crean con el seed o con `npm run admin:create -- correo [--nombre "..."]` (crea la cuenta e imprime un enlace de 30 min para fijar la contraseña, o promueve una cuenta sin mascotas, reservas ni perfil de cuidador). El administrador real del usuario se creó así y el seed no lo toca. Para dos sesiones a la vez: `localhost:5173` y `127.0.0.1:5173`.
 
 ## Reglas que no se ven a simple vista
 - Errores: usar `handleError` (`utils/errors.js`). Zod 4 usa `error.issues`. La respuesta `{ error, fields }` alimenta los errores por campo del frontend.

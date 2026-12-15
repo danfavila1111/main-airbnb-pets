@@ -22,6 +22,19 @@ const invalidLink = () => {
   return error
 }
 
+// Crea un enlace de un solo uso (solo vale el más reciente) y devuelve su URL.
+// También lo usa scripts/create-admin.js para que el administrador fije su contraseña.
+const createResetLink = async (userId) => {
+  const token = crypto.randomBytes(32).toString('base64url')
+  await prisma.$transaction([
+    prisma.passwordResetToken.deleteMany({ where: { userId, usedAt: null } }),
+    prisma.passwordResetToken.create({
+      data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + TOKEN_TTL_MIN * 60 * 1000) }
+    })
+  ])
+  return `${frontendUrl()}/reset-password?token=${token}`
+}
+
 const requestReset = async (email) => {
   const user = await findUserByEmail(email)
   if (!user || !user.isActive) return
@@ -32,14 +45,7 @@ const requestReset = async (email) => {
   })
   if (recent) return
 
-  const token = crypto.randomBytes(32).toString('base64url')
-  await prisma.$transaction([
-    // Solo vale el enlace más reciente
-    prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
-    prisma.passwordResetToken.create({
-      data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + TOKEN_TTL_MIN * 60 * 1000) }
-    })
-  ])
+  const url = await createResetLink(user.id)
 
   sendEmailInBackground({
     to: user.email,
@@ -49,7 +55,7 @@ const requestReset = async (email) => {
       `Hola ${user.fullName.split(' ')[0]}, recibimos una solicitud para cambiar la contraseña de tu cuenta.`,
       `El enlace funciona una sola vez y vence en ${TOKEN_TTL_MIN} minutos.`
     ],
-    action: { label: 'Crear contraseña nueva', url: `${frontendUrl()}/reset-password?token=${token}` },
+    action: { label: 'Crear contraseña nueva', url },
     footnote: 'Si no fuiste tú, ignora este correo: tu contraseña no cambiará.'
   })
 }
@@ -106,4 +112,4 @@ const resetPassword = async (token, password) => {
   })
 }
 
-module.exports = { requestReset, checkToken, resetPassword }
+module.exports = { requestReset, checkToken, resetPassword, createResetLink, TOKEN_TTL_MIN }
