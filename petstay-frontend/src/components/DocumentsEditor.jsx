@@ -6,18 +6,18 @@ import DocumentViewer from './DocumentViewer'
 import { CAREGIVER_DOCUMENTS } from '../constants'
 import { deleteCaregiverDocument, fetchCaregiverDocument, uploadCaregiverDocument } from '../services/caregivers.service'
 import { IMAGE_ACCEPT, checkImageFile, fitImage } from '../utils/image'
-import { formatDate, getErrorMessage } from '../utils/format'
+import { formatDate, getErrorMessage, userError } from '../utils/format'
 
 const MAX_PDF_MB = 2
 
 // Las fotos se reducen (como las de la galería); los PDF se suben tal cual si pesan menos de 2 MB
 const prepareFile = async (file, imageOnly) => {
   if (file.type === 'application/pdf' && !imageOnly) {
-    if (file.size > MAX_PDF_MB * 1024 * 1024) throw new Error(`El PDF debe pesar menos de ${MAX_PDF_MB} MB`)
+    if (file.size > MAX_PDF_MB * 1024 * 1024) throw userError(`El PDF debe pesar menos de ${MAX_PDF_MB} MB`)
     return file
   }
   const invalid = checkImageFile(file)
-  if (invalid) throw new Error(imageOnly ? 'La selfie debe ser una foto JPG, PNG o WEBP' : `${invalid} o un PDF`)
+  if (invalid) throw userError(imageOnly ? 'La selfie debe ser una foto JPG, PNG o WEBP' : `${invalid} o un PDF`)
   return fitImage(file, 1600)
 }
 
@@ -47,7 +47,7 @@ const DocumentsEditor = ({ documents, editable, onChange, deleteAt, purgedAt, mu
       onChange([...documents.filter(d => d.type !== doc.type), saved])
       toast.success(`${doc.label}: listo`)
     } catch (err) {
-      toast.error(err.response ? getErrorMessage(err, 'No se pudo subir el archivo') : err.message)
+      toast.error(getErrorMessage(err, 'No se pudo subir el archivo'))
     } finally {
       setBusy(null)
     }

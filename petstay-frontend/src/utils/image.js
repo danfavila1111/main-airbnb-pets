@@ -1,3 +1,5 @@
+import { userError } from './format'
+
 // Fotos subidas por el usuario (perfil y mascotas). El backend acepta JPG, PNG o WEBP de hasta 1 MB;
 // aquí se recortan al centro y se reducen antes de subirlas, así casi cualquier foto entra.
 export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp'
@@ -15,7 +17,7 @@ export const checkImageFile = (file) => {
 export const fitImage = (file, max = 1280) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(file)
   const img = new Image()
-  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('El archivo no es una imagen válida')) }
+  img.onerror = () => { URL.revokeObjectURL(url); reject(userError('El archivo no es una imagen válida')) }
   img.onload = () => {
     URL.revokeObjectURL(url)
     const scale = Math.min(1, max / Math.max(img.width, img.height))
@@ -23,7 +25,7 @@ export const fitImage = (file, max = 1280) => new Promise((resolve, reject) => {
     canvas.width = Math.round(img.width * scale)
     canvas.height = Math.round(img.height * scale)
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('No se pudo procesar la imagen'))), 'image/jpeg', 0.82)
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(userError('No se pudo procesar la imagen'))), 'image/jpeg', 0.82)
   }
   img.src = url
 })
@@ -32,7 +34,7 @@ export const fitImage = (file, max = 1280) => new Promise((resolve, reject) => {
 export const resizeImage = (file, size = 256) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(file)
   const img = new Image()
-  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('El archivo no es una imagen válida')) }
+  img.onerror = () => { URL.revokeObjectURL(url); reject(userError('El archivo no es una imagen válida')) }
   img.onload = () => {
     URL.revokeObjectURL(url)
     const scale = Math.min(1, size / Math.min(img.width, img.height))
@@ -42,7 +44,7 @@ export const resizeImage = (file, size = 256) => new Promise((resolve, reject) =
     canvas.width = Math.min(w, size)
     canvas.height = Math.min(h, size)
     canvas.getContext('2d').drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('No se pudo procesar la imagen'))), 'image/jpeg', 0.85)
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(userError('No se pudo procesar la imagen'))), 'image/jpeg', 0.85)
   }
   img.src = url
 })

@@ -54,7 +54,12 @@ const serverUnreachable = (error) => {
 }
 
 // Extrae el mensaje de error que devuelve el backend
+// Error del propio navegador pensado para el usuario (p. ej. un archivo que no es una imagen):
+// getErrorMessage lo muestra tal cual en vez de culpar a la conexión
+export const userError = (message) => Object.assign(new Error(message), { userMessage: message })
+
 export const getErrorMessage = (error, fallback = 'Ocurrió un error inesperado') => {
+  if (error?.userMessage) return error.userMessage
   if (serverUnreachable(error)) return 'No se pudo conectar con el servidor. Revisa tu conexión o inténtalo en un momento.'
   return error.response.data?.error || fallback
 }

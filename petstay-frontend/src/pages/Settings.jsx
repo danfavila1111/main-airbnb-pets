@@ -182,8 +182,10 @@ const EmailSection = ({ me, onSaved }) => {
       setSubmitted(false)
       toast.success('Correo actualizado. Te enviamos un enlace para confirmarlo.')
     } catch (err) {
-      setServerError(getErrorMessage(err, 'No se pudo actualizar el correo'))
-      setForm(f => ({ ...f, currentPassword: '' }))
+      const message = getErrorMessage(err, 'No se pudo actualizar el correo')
+      setServerError(message)
+      // Solo se pide de nuevo la contraseña si el problema era ella (no si el correo ya está en uso)
+      if (/contraseña/i.test(message)) setForm(f => ({ ...f, currentPassword: '' }))
     } finally {
       setSaving(false)
     }
