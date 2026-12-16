@@ -1,0 +1,294 @@
+const prisma = require('../config/db')
+const { DOCUMENTS, REJECTION_ISSUES } = require('./caregiverRequirements.service')
+const { sendEmail } = require('./email.service')
+const { pushNotification } = require('./notificationCenter.service')
+
+// Avisos por correo de lo que pasa con las reservas y los perfiles.
+// Se llaman después de responder la petición y nunca la hacen fallar: si un correo falla, solo se registra.
+const frontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')
+const firstName = (fullName = '') => fullName.trim().split(/\s+/)[0]
+const formatCOP = (n) => `$${Math.round(n).toLocaleString('es-CO')}`
+// Las fechas de reserva son medianoche UTC del día elegido (ver CLAUDE.md)
+const formatDay = (date) => new Date(date).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const dates = (b) => `del ${formatDay(b.startDate)} al ${formatDay(b.endDate)}`
+
+const loadBooking = (id) => prisma.booking.findUnique({
+  where: { id },
+  include: {
+    pet: { select: { name: true } },
+    owner: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
+    caregiver: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
+    payment: { select: { status: true, amount: true } }
+  }
+})
+
+// Qué correo corresponde a cada evento de una reserva: { to: 'owner' | 'caregiver', subject, title, paragraphs, action }
+const BOOKING_EMAILS = {
+  created: (b) => ({
+    to: 'caregiver',
+    subject: `Nueva solicitud: ${b.pet.name} ${dates(b)}`,
+    title: '¡Tienes una nueva solicitud de cuidado!',
+    paragraphs: [
+      `${b.owner.fullName} quiere dejar a ${b.pet.name} contigo ${dates(b)}.`,
+      `Recibirías ${formatCOP(b.totalPrice - b.platformFee)} (ya descontada la comisión).`,
+      'Acéptala o recházala antes de la fecha de inicio; si no respondes, la solicitud vence.'
+    ],
+    action: { label: 'Ver la solicitud', url: `${frontendUrl()}/my-bookings?status=PENDING` }
+  }),
+  confirmed: (b) => ({
+    to: 'owner',
+    subject: `${firstName(b.caregiver.fullName)} aceptó cuidar a ${b.pet.name}`,
+    title: '¡Tu reserva fue aceptada!',
+    paragraphs: [
+      `${b.caregiver.fullName} aceptó cuidar a ${b.pet.name} ${dates(b)}.`,
+      `Para asegurarla, paga ${formatCOP(b.totalPrice)} a más tardar el ${formatDay(b.startDate)}. Si no, la reserva se cancelará sola.`
+    ],
+    action: { label: 'Pagar la reserva', url: `${frontendUrl()}/my-bookings?status=CONFIRMED` }
+  }),
+  rejected: (b) => ({
+    to: 'owner',
+    subject: `Tu solicitud para ${b.pet.name} no fue aceptada`,
+    title: 'Solicitud no aceptada',
+    paragraphs: [
+      `${b.caregiver.fullName} no puede cuidar a ${b.pet.name} ${dates(b)}.`,
+      ...(b.cancellationReason ? [`Motivo: ${b.cancellationReason}`] : []),
+      'No se te cobró nada. Busca otro cuidador disponible en esas fechas.'
+    ],
+    action: { label: 'Buscar cuidadores', url: `${frontendUrl()}/caregivers` }
+  }),
+  cancelled: (b, { cancelledBy, refunded }) => {
+    const byOwner = cancelledBy === b.ownerId
+    return {
+      to: byOwner ? 'caregiver' : 'owner',
+      subject: `Reserva cancelada: ${b.pet.name} ${dates(b)}`,
+      title: 'Una reserva fue cancelada',
+      paragraphs: [
+        byOwner
+          ? `${b.owner.fullName} canceló la reserva de ${b.pet.name} ${dates(b)}. Esas fechas vuelven a quedar libres.`
+          : `${b.caregiver.fullName} canceló la reserva de ${b.pet.name} ${dates(b)}.`,
+        ...(b.cancellationReason ? [`Motivo: ${b.cancellationReason}`] : []),
+        ...(refunded ? [byOwner
+          ? 'El pago de la reserva se reembolsó completo.'
+          : `Te reembolsamos el pago completo: ${formatCOP(b.payment?.amount ?? b.totalPrice)}.`] : [])
+      ],
+      action: byOwner
+        ? { label: 'Ver mis solicitudes', url: `${frontendUrl()}/my-bookings` }
+        : { label: 'Buscar otro cuidador', url: `${frontendUrl()}/caregivers` }
+    }
+  },
+  // Cancelada por PetStay al suspender al cuidador (solo se avisa al dueño)
+  cancelledByPlatform: (b, { refunded }) => ({
+    to: 'owner',
+    subject: `Reserva cancelada: ${b.pet.name} ${dates(b)}`,
+    title: 'Cancelamos tu reserva',
+    paragraphs: [
+      `Cancelamos la reserva de ${b.pet.name} con ${b.caregiver.fullName} ${dates(b)}: el cuidador ya no está disponible en PetStay.`,
+      ...(refunded ? [`Te reembolsamos el pago completo: ${formatCOP(b.payment?.amount ?? b.totalPrice)}.`] : []),
+      'Lamentamos el inconveniente. Busca otro cuidador disponible en esas fechas.'
+    ],
+    action: { label: 'Buscar otro cuidador', url: `${frontendUrl()}/caregivers` }
+  }),
+  paid: (b) => ({
+    to: 'caregiver',
+    subject: `Pago recibido: ${b.pet.name} ${dates(b)}`,
+    title: 'La reserva está pagada',
+    paragraphs: [
+      `${b.owner.fullName} pagó la reserva de ${b.pet.name} ${dates(b)}.`,
+      `Recibirás ${formatCOP(b.totalPrice - b.platformFee)}. Desde el ${formatDay(b.startDate)}, cuando recibas a ${b.pet.name}, pulsa "Iniciar cuidado".`
+    ],
+    action: { label: 'Ver la reserva', url: `${frontendUrl()}/my-bookings?status=CONFIRMED` }
+  }),
+  started: (b) => ({
+    to: 'owner',
+    subject: `${b.pet.name} ya está con ${firstName(b.caregiver.fullName)}`,
+    title: `${b.pet.name} llegó bien 🐾`,
+    paragraphs: [
+      `${b.caregiver.fullName} confirmó que recibió a ${b.pet.name}. La entrega está prevista para el ${formatDay(b.endDate)}.`,
+      'Puedes escribirle en cualquier momento desde Mensajes.'
+    ],
+    action: { label: 'Abrir mensajes', url: `${frontendUrl()}/messages/${b.id}` }
+  }),
+  completed: (b) => ({
+    to: 'owner',
+    subject: `¿Cómo le fue a ${b.pet.name} con ${firstName(b.caregiver.fullName)}?`,
+    title: 'El cuidado terminó',
+    paragraphs: [
+      `${b.caregiver.fullName} marcó como entregado a ${b.pet.name}. ¡Esperamos que todo haya salido bien!`,
+      'Tu reseña ayuda a otros dueños a elegir cuidador. Solo toma un minuto.'
+    ],
+    action: { label: 'Calificar al cuidador', url: `${frontendUrl()}/my-bookings?status=COMPLETED` }
+  })
+}
+
+const sendBookingEmail = async (event, bookingId, extra = {}) => {
+  const booking = await loadBooking(bookingId)
+  if (!booking) return
+  const { to, ...mail } = BOOKING_EMAILS[event](booking, extra)
+  const recipient = booking[to]
+  if (!recipient?.isActive) return
+  await pushNotification(booking[`${to}Id`], `booking.${event}`, mail)
+  // Sin correo confirmado no se envían correos (la dirección podría ser de otra persona)
+  if (!recipient.isVerified) return
+  await sendEmail({ to: recipient.email, ...mail })
+}
+
+// event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed
+const notifyBooking = (event, bookingId, extra) => {
+  sendBookingEmail(event, bookingId, extra)
+    .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))
+}
+
+// Correos al cuidador sobre su perfil (panel de administración).
+// status: approved | rejected | suspended | reactivated
+const REVIEW_EMAILS = {
+  approved: (name) => ({
+    subject: '¡Tu perfil de cuidador fue aprobado!',
+    title: '¡Ya apareces en PetStay! 🎉',
+    paragraphs: [
+      `Hola ${name}, revisamos tu perfil de cuidador y lo aprobamos.`,
+      'Desde ahora apareces en las búsquedas de los dueños de Bogotá y puedes recibir solicitudes.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  rejected: (name, { reason, issues = [] }) => ({
+    subject: 'Tu perfil de cuidador necesita cambios',
+    title: 'Tu perfil no fue aprobado todavía',
+    paragraphs: [
+      `Hola ${name}, revisamos tu solicitud de cuidador y necesita algunos cambios.`,
+      `Motivo: ${reason}`,
+      ...(issues.length ? [`Revisa: ${issues.map(k => REJECTION_ISSUES[k].toLowerCase()).join('; ')}.`] : []),
+      `Corrige lo necesario${issues.some(k => DOCUMENTS[k]) ? ' (los documentos marcados debes subirlos de nuevo)' : ''} y pulsa "Enviar de nuevo a revisión".`
+    ],
+    action: { label: 'Corregir mi solicitud', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  suspended: (name, { reason, cancelledCount }) => ({
+    subject: 'Tu perfil de cuidador fue suspendido',
+    title: 'Suspendimos tu perfil de cuidador',
+    paragraphs: [
+      `Hola ${name}, suspendimos tu perfil de cuidador en PetStay: ya no apareces en las búsquedas ni puedes recibir solicitudes.`,
+      `Motivo: ${reason}`,
+      ...(cancelledCount ? [`Cancelamos ${cancelledCount === 1 ? 'tu reserva pendiente o confirmada' : `tus ${cancelledCount} reservas pendientes o confirmadas`} y avisamos a los dueños.`] : []),
+      'Si tienes una mascota a tu cargo en este momento, termina ese cuidado y entrégala como estaba acordado.',
+      'Si crees que es un error, responde a este correo.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  }),
+  reactivated: (name) => ({
+    subject: 'Tu perfil de cuidador está activo de nuevo',
+    title: 'Volviste a PetStay 🐾',
+    paragraphs: [
+      `Hola ${name}, reactivamos tu perfil de cuidador.`,
+      'Ya apareces de nuevo en las búsquedas y puedes recibir solicitudes.'
+    ],
+    action: { label: 'Ver mi perfil', url: `${frontendUrl()}/caregiver-profile` }
+  })
+}
+
+const notifyCaregiverReview = (userId, { status, ...extra }) => {
+  (async () => {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true, isVerified: true } })
+    if (!user?.isActive) return
+    const mail = REVIEW_EMAILS[status](firstName(user.fullName), extra)
+    await pushNotification(userId, `caregiver.${status}`, mail)
+    if (!user.isVerified) return
+    await sendEmail({ to: user.email, ...mail })
+  })().catch(err => console.error(`[aviso perfil ${status}] no se pudo enviar:`, err.message))
+}
+
+// Notificación en la app a cada admin activo; el correo solo si lo tiene verificado
+const sendAdminNotice = async (admin, type, mail) => {
+  await pushNotification(admin.id, type, mail)
+  if (admin.isVerified) await sendEmail({ to: admin.email, ...mail })
+}
+
+// A los administradores: un cuidador envió (o reenvió) su solicitud
+const notifyAdminsNewApplication = (profileId, { resubmitted } = {}) => {
+  (async () => {
+    const [profile, admins] = await Promise.all([
+      prisma.caregiverProfile.findUnique({ where: { id: profileId }, select: { locality: true, experienceYears: true, user: { select: { fullName: true } } } }),
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, email: true, fullName: true, isVerified: true } })
+    ])
+    if (!profile) return
+    const name = profile.user.fullName
+    for (const admin of admins) {
+      await sendAdminNotice(admin, 'admin.application', {
+        subject: `${resubmitted ? 'Solicitud corregida' : 'Nueva solicitud'} de cuidador: ${name}`,
+        title: resubmitted ? 'Un cuidador corrigió su solicitud' : 'Hay una nueva solicitud de cuidador',
+        paragraphs: [
+          `Hola ${firstName(admin.fullName)}, ${name} ${resubmitted ? 'corrigió y reenvió' : 'envió'} su solicitud para ser cuidador${profile.locality ? ` en ${profile.locality}` : ''}.`,
+          'Revisa sus datos y documentos de verificación para aprobarla o rechazarla.'
+        ],
+        action: { label: 'Revisar solicitudes', url: `${frontendUrl()}/admin/caregivers` }
+      })
+    }
+  })().catch(err => console.error('[aviso nueva solicitud] no se pudo enviar:', err.message))
+}
+
+// Mismos textos que el frontend (constants/index.js: REPORT_REASONS)
+const REPORT_REASON_LABEL = {
+  MISTREATMENT: 'Maltrato o descuido de la mascota',
+  NO_SHOW: 'No se presentó o canceló a última hora',
+  SAFETY: 'El lugar no era seguro',
+  MISCONDUCT: 'Comportamiento inapropiado',
+  OUTSIDE_PAYMENT: 'Pidió pagos por fuera de PetStay',
+  OTHER: 'Otro problema',
+  UNDISCLOSED_BEHAVIOR: 'La mascota era agresiva y no lo avisó',
+  PET_HEALTH: 'No avisó de un problema de salud de la mascota',
+  LATE_PICKUP: 'No recogió a la mascota a tiempo'
+}
+
+const loadReport = (id) => prisma.report.findUnique({
+  where: { id },
+  include: {
+    reporter: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
+    reported: { select: { fullName: true, role: true } },
+    booking: { select: { startDate: true, endDate: true, pet: { select: { name: true } } } }
+  }
+})
+
+// A los administradores: un dueño reportó a un cuidador
+const notifyAdminsNewReport = (reportId) => {
+  (async () => {
+    const [report, admins] = await Promise.all([
+      loadReport(reportId),
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, email: true, fullName: true, isVerified: true } })
+    ])
+    if (!report) return
+    for (const admin of admins) {
+      await sendAdminNotice(admin, 'admin.report', {
+        subject: `Nuevo reporte sobre ${report.reported.fullName}`,
+        title: report.reported.role === 'CAREGIVER' ? 'Un dueño reportó a un cuidador' : 'Un cuidador reportó a un dueño',
+        paragraphs: [
+          `Hola ${firstName(admin.fullName)}, ${report.reporter.fullName} reportó a ${report.reported.fullName} por la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
+          `Motivo: ${REPORT_REASON_LABEL[report.reason]}.`,
+          report.reported.role === 'CAREGIVER'
+            ? 'Revisa el reporte para resolverlo, descartarlo o suspender al cuidador.'
+            : 'Revisa el reporte para resolverlo, descartarlo o desactivar la cuenta del dueño.'
+        ],
+        action: { label: 'Revisar reportes', url: `${frontendUrl()}/admin/reports` }
+      })
+    }
+  })().catch(err => console.error('[aviso nuevo reporte] no se pudo enviar:', err.message))
+}
+
+// A quien reportó: su reporte se cerró, con la respuesta del equipo
+const notifyReportResolved = (reportId) => {
+  (async () => {
+    const report = await loadReport(reportId)
+    const reporter = report?.reporter
+    if (!reporter?.isActive) return
+    const mail = {
+      subject: `Revisamos tu reporte sobre ${report.reported.fullName}`,
+      title: 'Revisamos tu reporte',
+      paragraphs: [
+        `Hola ${firstName(reporter.fullName)}, gracias por avisarnos de lo que pasó en la reserva de ${report.booking.pet.name} ${dates(report.booking)}.`,
+        `Respuesta del equipo de PetStay: ${report.resolution}`
+      ],
+      action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
+    }
+    await pushNotification(report.reporterId, 'report.resolved', mail)
+    if (reporter.isVerified) await sendEmail({ to: reporter.email, ...mail })
+  })().catch(err => console.error('[aviso reporte cerrado] no se pudo enviar:', err.message))
+}
+
+module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved }

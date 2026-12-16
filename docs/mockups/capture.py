@@ -1,4 +1,4 @@
-"""Captura pantallas reales de AirbnPets (localhost) en tema oscuro y claro."""
+"""Captura pantallas reales de PetStay (localhost) en tema oscuro y claro."""
 import json, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright

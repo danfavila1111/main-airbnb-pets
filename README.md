@@ -1,11 +1,11 @@
-# AirbnPets 🐾
+# PetStay 🐾
 
 Plataforma que conecta dueños de mascotas con cuidadores de confianza en **Bogotá**.
 
 | Carpeta | Descripción | Stack |
 |---|---|---|
-| [`airbnb-pets/`](airbnb-pets) | API REST y chat en tiempo real | Node, Express 5, Prisma, PostgreSQL, Socket.io, Zod |
-| [`airbnb-pets-frontend/`](airbnb-pets-frontend) | Aplicación web | React 18, Vite, Tailwind CSS |
+| [`petstay-backend/`](petstay-backend) | API REST y chat en tiempo real | Node, Express 5, Prisma, PostgreSQL, Socket.io, Zod |
+| [`petstay-frontend/`](petstay-frontend) | Aplicación web | React 18, Vite, Tailwind CSS |
 
 ## Funcionalidades
 
@@ -20,7 +20,7 @@ Plataforma que conecta dueños de mascotas con cuidadores de confianza en **Bogo
 
 Requisitos: Node 20+ y PostgreSQL.
 
-Requiere `airbnb-pets/.env` con `DATABASE_URL` y los secretos JWT. Desde la raíz del repo:
+Requiere `petstay-backend/.env` con `DATABASE_URL` y los secretos JWT. Desde la raíz del repo:
 
 ```bash
 npm run install:all   # dependencias del backend y del frontend (solo la primera vez)

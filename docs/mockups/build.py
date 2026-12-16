@@ -1,4 +1,4 @@
-"""Arma el PDF de mockups de AirbnPets a partir de las capturas."""
+"""Arma el PDF de mockups de PetStay a partir de las capturas."""
 import json, sys
 from datetime import date
 from pathlib import Path
@@ -12,7 +12,7 @@ SECTIONS = {
     None: ('Visitantes', 'Lo que ve cualquier persona antes de iniciar sesión.'),
     'cliente1@prueba.com': ('Dueño de mascotas', 'Panel de quien busca y reserva el cuidado.'),
     'cuidador1@prueba.com': ('Cuidador', 'Panel de quien ofrece su espacio y su tiempo.'),
-    'admin@prueba.com': ('Administración', 'Herramientas internas del equipo de AirbnPets.'),
+    'admin@prueba.com': ('Administración', 'Herramientas internas del equipo de PetStay.'),
 }
 DESC = {
     'inicio': 'Portada pública: propuesta de valor, tipos de mascota, localidades populares y cifras de la plataforma.',
@@ -54,7 +54,7 @@ logo = ("<span class='mark'><svg viewBox='0 0 24 24' fill='none' stroke='white' 
 pages = []
 pages.append(f"""
 <section class='cover'>
-  <div class='brand'>{logo}<span class='word'>Airbn<b>Pets</b></span></div>
+  <div class='brand'>{logo}<span class='word'>Pet<b>Stay</b></span></div>
   <h1>Mockups de la plataforma</h1>
   <p class='lead'>Pantallas reales de la aplicación web, en tema oscuro y tema claro, para visitantes, dueños de mascotas, cuidadores y administradores.</p>
   <p class='meta'>Bogotá · {date.today().strftime('%d/%m/%Y')} · {len(screens)} pantallas de escritorio y 3 de móvil</p>
@@ -80,7 +80,7 @@ for i, s in enumerate(screens, start=3):
     <figure><img src='{uri(s['name'] + '-dark')}'><figcaption>Tema oscuro</figcaption></figure>
     <figure><img src='{uri(s['name'] + '-light')}'><figcaption>Tema claro</figcaption></figure>
   </div>
-  <footer>AirbnPets · Mockups de la plataforma<span>{i}</span></footer>
+  <footer>PetStay · Mockups de la plataforma<span>{i}</span></footer>
 </section>""")
 
 phones = ''.join(
@@ -90,7 +90,7 @@ pages.append(f"""
 <section class='screen'>
   <header><span class='kicker'>Móvil</span><h2>La plataforma en el celular</h2><p>El diseño se adapta a pantallas pequeñas: la barra lateral pasa a un menú y el selector de sol y luna queda en la barra superior.</p></header>
   <div class='phones'>{phones}</div>
-  <footer>AirbnPets · Mockups de la plataforma<span>{n}</span></footer>
+  <footer>PetStay · Mockups de la plataforma<span>{n}</span></footer>
 </section>""")
 
 html = f"""<!doctype html><html lang='es'><head><meta charset='utf-8'>

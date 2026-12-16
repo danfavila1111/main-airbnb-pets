@@ -1,4 +1,4 @@
-// Arranca AirbnPets completo con un solo comando, desde la raíz del repo: npm run dev
+// Arranca PetStay completo con un solo comando, desde la raíz del repo: npm run dev
 //   1. Comprueba que PostgreSQL responda y que los puertos 3000 y 5173 estén libres.
 //   2. Aplica las migraciones pendientes (migrate deploy, no borra datos) y regenera Prisma si cambió el esquema.
 //   3. Levanta el backend (nodemon, puerto 3000) y el frontend (Vite, puerto 5173) en esta misma terminal.
@@ -11,24 +11,24 @@ const path = require('path')
 const { spawn, spawnSync, execSync } = require('child_process')
 
 const ROOT = path.join(__dirname, '..')
-const BACKEND = path.join(ROOT, 'airbnb-pets')
-const FRONTEND = path.join(ROOT, 'airbnb-pets-frontend')
+const BACKEND = path.join(ROOT, 'petstay-backend')
+const FRONTEND = path.join(ROOT, 'petstay-frontend')
 const isWindows = process.platform === 'win32'
 const noEmails = process.argv.includes('--sin-correos')
 
 const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text)
-const info = (msg) => console.log(color('35', '[airbnpets]'), msg)
+const info = (msg) => console.log(color('35', '[petstay]'), msg)
 const fail = (msg) => {
-  console.error(color('31', '[airbnpets]'), msg)
+  console.error(color('31', '[petstay]'), msg)
   process.exit(1)
 }
 
 // DATABASE_URL del .env del backend, sin cargar dotenv
 const databaseUrl = () => {
   const envFile = path.join(BACKEND, '.env')
-  if (!fs.existsSync(envFile)) fail('Falta airbnb-pets/.env (copia la configuración del backend antes de arrancar).')
+  if (!fs.existsSync(envFile)) fail('Falta petstay-backend/.env (copia la configuración del backend antes de arrancar).')
   const line = fs.readFileSync(envFile, 'utf8').split(/\r?\n/).find(l => /^\s*DATABASE_URL\s*=/.test(l))
-  if (!line) fail('airbnb-pets/.env no tiene DATABASE_URL.')
+  if (!line) fail('petstay-backend/.env no tiene DATABASE_URL.')
   return new URL(line.split('=').slice(1).join('=').trim().replace(/^["']|["']$/g, ''))
 }
 
@@ -56,7 +56,7 @@ const portOwner = (port) => {
 }
 
 const checkDependencies = () => {
-  for (const [dir, name] of [[BACKEND, 'airbnb-pets'], [FRONTEND, 'airbnb-pets-frontend']]) {
+  for (const [dir, name] of [[BACKEND, 'petstay-backend'], [FRONTEND, 'petstay-frontend']]) {
     if (!fs.existsSync(path.join(dir, 'node_modules'))) fail(`Faltan las dependencias de ${name}: ejecuta "npm install" en esa carpeta.`)
   }
 }
@@ -77,7 +77,7 @@ const checkDatabase = async () => {
 const checkPorts = async () => {
   for (const [port, what] of [[3000, 'backend'], [5173, 'frontend']]) {
     if (await portInUse(port)) {
-      fail(`El puerto ${port} (${what}) ya está en uso${portOwner(port)}.\n  ¿Ya está corriendo AirbnPets en otra terminal? Detenlo con Ctrl+C y vuelve a intentarlo.`)
+      fail(`El puerto ${port} (${what}) ya está en uso${portOwner(port)}.\n  ¿Ya está corriendo PetStay en otra terminal? Detenlo con Ctrl+C y vuelve a intentarlo.`)
     }
   }
 }
@@ -125,7 +125,7 @@ const start = (name, code, cwd, args, env = {}) => {
   pipe(child.stderr, label, process.stderr)
   child.on('exit', (status) => {
     if (!stopping) {
-      console.error(color('31', '[airbnpets]'), `El ${name} se detuvo (código ${status}). Deteniendo todo…`)
+      console.error(color('31', '[petstay]'), `El ${name} se detuvo (código ${status}). Deteniendo todo…`)
       stopAll(1)
     }
   })

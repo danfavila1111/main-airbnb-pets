@@ -1,13 +1,13 @@
 {
-  "name": "airbnpets",
+  "name": "petstay",
   "private": true,
-  "description": "AirbnPets: backend (airbnb-pets) y frontend (airbnb-pets-frontend)",
+  "description": "PetStay: backend (petstay-backend) y frontend (petstay-frontend)",
   "scripts": {
     "dev": "node scripts/dev.js",
     "dev:sin-correos": "node scripts/dev.js --sin-correos",
-    "test": "npm --prefix airbnb-pets test",
-    "build": "npm --prefix airbnb-pets-frontend run build",
-    "seed": "npm --prefix airbnb-pets run seed --",
-    "install:all": "npm --prefix airbnb-pets install && npm --prefix airbnb-pets-frontend install"
+    "test": "npm --prefix petstay-backend test",
+    "build": "npm --prefix petstay-frontend run build",
+    "seed": "npm --prefix petstay-backend run seed --",
+    "install:all": "npm --prefix petstay-backend install && npm --prefix petstay-frontend install"
   }
 }
