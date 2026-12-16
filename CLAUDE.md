@@ -4,11 +4,11 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 
 ## Repo único (la raíz): `github.com/danfavila1111/petstay`
 - `petstay-backend/` → backend: Express 5, Prisma 6, PostgreSQL, Socket.io, Zod 4. Puerto 3000.
-- `petstay-frontend/` → React 18, Vite 5, Tailwind 3. Puerto 5173; proxy de `/api` y `/socket.io`.
+- `petstay-frontend/` → React 18, Vite 5, Tailwind 3. Puerto 5173 en `127.0.0.1` (abren `localhost` y `127.0.0.1`); proxy de `/api`. En desarrollo el socket se conecta directo a `:3000` (el proxy de websockets de Vite es inestable con Node 24 en Windows; el backend acepta los dos orígenes).
 - `petstay-backend/INICIAR APP/terminal.txt` son notas del usuario: no commitear.
 
 ## Comandos
-- Desde la raíz (`scripts/dev.js`): `npm run dev` arranca backend y frontend en una terminal (comprueba PostgreSQL y los puertos 3000/5173 por IPv4 e IPv6, aplica `migrate deploy`, regenera Prisma si cambió el esquema según la huella `node_modules/.prisma/client/.schema-hash`; Ctrl+C mata el árbol de procesos, incluido el hijo de nodemon). `npm run dev:sin-correos` (sin SMTP), `npm test`, `npm run build`, `npm run seed`, `npm run install:all`. Por separado también sirve `npm run dev` en cada carpeta.
+- Desde la raíz (`scripts/dev.js`): `npm run dev` arranca backend y frontend en una terminal (comprueba PostgreSQL y los puertos 3000/5173 por IPv4 e IPv6, aplica `migrate deploy`, regenera Prisma si cambió el esquema según la huella `node_modules/.prisma/client/.schema-hash`; Ctrl+C mata el árbol de procesos, incluido el hijo de nodemon; si Vite se cae solo, p. ej. con el código 3221226505 que da Node 24 en Windows, lo reinicia hasta 3 veces por minuto). `npm run dev:sin-correos` (sin SMTP), `npm test`, `npm run build`, `npm run seed`, `npm run install:all`. Por separado también sirve `npm run dev` en cada carpeta.
 - Backend: `npm run dev`, `npx prisma migrate deploy`, `npx prisma generate` (detener el servidor antes: Windows bloquea el .dll), `npm run seed [-- --reset]`.
 - Pruebas del backend: `npm test` (o `npm test -- test/reports.test.js`). Usan la base `<nombre>_test` (la de `DATABASE_URL` con `_test`; se crea sola con `migrate deploy` y no se borra: cada prueba crea usuarios con correos únicos), su propio buzón `.outbox-test/` y nunca envían correos ni necesitan el servidor de desarrollo (cada archivo levanta `src/app.js`, la app sin `listen`; `src/index.js` solo arranca el servidor). Ayudas en `test/helpers.js` (`createOwner`, `createCaregiver({ status })`, `createBooking`, `mails`, `waitFor`). Al agregar una función, agregar sus pruebas. Prisma no deja a un agente ejecutar `migrate reset`: no usarlo.
 - Frontend: `npm run dev`. Para verificar: `./node_modules/.bin/vite build` (no `npx vite`, que baja Vite 8).

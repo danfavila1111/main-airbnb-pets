@@ -30,7 +30,10 @@ export const SocketProvider = ({ children }) => {
   useEffect(() => {
     if (!isAuthenticated) return
     // auth como función: cada (re)conexión usa el access token vigente, renovándolo si venció
-    const s = io({
+    // En desarrollo, directo al backend (el backend acepta los orígenes localhost y 127.0.0.1:5173):
+    // el proxy de websockets de Vite es inestable con Node 24 en Windows (errores ECONNABORTED y caídas)
+    const url = import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3000` : undefined
+    const s = io(url, {
       path: '/socket.io',
       auth: (cb) => getValidAccessToken()
         .then(token => cb({ token }))

@@ -118,18 +118,33 @@ const pipe = (stream, label, out) => {
 }
 
 const children = []
-const start = (name, code, cwd, args, env = {}) => {
-  const child = spawn(process.execPath, args, { cwd, env: { ...process.env, FORCE_COLOR: '1', ...env } })
-  const label = color(code, `[${name}]`)
-  pipe(child.stdout, label, process.stdout)
-  pipe(child.stderr, label, process.stderr)
-  child.on('exit', (status) => {
-    if (!stopping) {
+// restartable: si el proceso se cae solo, se vuelve a arrancar (hasta 3 veces por minuto). Es para
+// Vite: en Windows, Node 24 a veces aborta (código 3221226505) cuando el proxy del socket escribe en
+// una conexión que el navegador ya cerró. Vite no guarda estado y el navegador se reconecta solo.
+const start = (name, code, cwd, args, env = {}, { restartable = false } = {}) => {
+  const restarts = []
+  const launch = () => {
+    const child = spawn(process.execPath, args, { cwd, env: { ...process.env, FORCE_COLOR: '1', ...env } })
+    const label = color(code, `[${name}]`)
+    pipe(child.stdout, label, process.stdout)
+    pipe(child.stderr, label, process.stderr)
+    child.on('exit', (status) => {
+      if (stopping) return
+      const now = Date.now()
+      while (restarts.length && now - restarts[0] > 60_000) restarts.shift()
+      if (restartable && status !== 0 && restarts.length < 3) {
+        restarts.push(now)
+        console.error(color('33', '[petstay]'), `El ${name} se cayó (código ${status}). Reiniciándolo…`)
+        children.splice(children.indexOf(child), 1)
+        launch()
+        return
+      }
       console.error(color('31', '[petstay]'), `El ${name} se detuvo (código ${status}). Deteniendo todo…`)
       stopAll(1)
-    }
-  })
-  children.push(child)
+    })
+    children.push(child)
+  }
+  launch()
 }
 
 let stopping = false
@@ -155,7 +170,7 @@ const main = async () => {
     noEmails ? { SMTP_HOST: '' } : {})
   // --strictPort: si 5173 se ocupa a última hora, falla en vez de cambiar de puerto (el proxy y los
   // enlaces de los correos asumen 5173)
-  start('frontend', '32', FRONTEND, [path.join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js'), '--strictPort'])
+  start('frontend', '32', FRONTEND, [path.join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js'), '--strictPort'], {}, { restartable: true })
   info(`Abre http://localhost:5173  ·  Ctrl+C para detener todo${noEmails ? '  ·  sin correos reales' : ''}`)
 
   process.on('SIGINT', () => stopAll(0))
