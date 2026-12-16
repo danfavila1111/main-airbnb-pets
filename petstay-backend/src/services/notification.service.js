@@ -291,4 +291,57 @@ const notifyReportResolved = (reportId) => {
   })().catch(err => console.error('[aviso reporte cerrado] no se pudo enviar:', err.message))
 }
 
-module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved }
+// Billetera del cuidador (services/wallet.service.js): cuenta para retiros y resultado de cada retiro.
+// El código para confirmar un retiro no pasa por aquí (va solo por correo, nunca a la campana).
+const accountLabel = (a) => a.bankName ? `${a.bankName} terminada en ${a.accountLast4}` : `${a.method === 'NEQUI' ? 'Nequi' : 'Daviplata'} terminado en ${a.accountLast4}`
+const WALLET_EMAILS = {
+  accountAdded: (name, { account }) => ({
+    subject: 'Registraste tu cuenta para recibir pagos',
+    title: 'Cuenta para retiros registrada',
+    paragraphs: [
+      `Hola ${name}, tus retiros llegarán a ${accountLabel(account)}, a nombre de ${account.holderName}.`,
+      'Si no fuiste tú, cambia tu contraseña de inmediato y escríbenos.'
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
+  }),
+  accountChanged: (name, { account }) => ({
+    subject: 'Se cambió tu cuenta para recibir pagos',
+    title: 'Cambiaste tu cuenta para retiros',
+    paragraphs: [
+      `Hola ${name}, desde ahora tus retiros llegarán a ${accountLabel(account)}.`,
+      'Por seguridad, la cuenta nueva podrá recibir retiros en 24 horas. Si no fuiste tú, cambia tu contraseña de inmediato y escríbenos.'
+    ],
+    action: { label: 'Revisar mi cuenta', url: `${frontendUrl()}/earnings` }
+  }),
+  payoutPaid: (name, { payout }) => ({
+    subject: `Te transferimos ${formatCOP(payout.amount)}`,
+    title: '¡Tu retiro fue enviado!',
+    paragraphs: [
+      `Hola ${name}, enviamos ${formatCOP(payout.amount)} a ${accountLabel(payout)}.`,
+      `Referencia: ${payout.gatewayRef}.`
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
+  }),
+  payoutFailed: (name, { payout }) => ({
+    subject: 'No pudimos completar tu retiro',
+    title: 'Tu retiro no se completó',
+    paragraphs: [
+      `Hola ${name}, el banco rechazó la transferencia de ${formatCOP(payout.amount)} a ${accountLabel(payout)}.`,
+      'El dinero volvió a tu saldo disponible. Revisa los datos de tu cuenta e inténtalo de nuevo.'
+    ],
+    action: { label: 'Revisar mi cuenta', url: `${frontendUrl()}/earnings` }
+  })
+}
+
+// event: accountAdded | accountChanged | payoutPaid | payoutFailed
+const notifyWallet = (userId, event, extra) => {
+  (async () => {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isActive: true, isVerified: true } })
+    if (!user?.isActive) return
+    const mail = WALLET_EMAILS[event](firstName(user.fullName), extra)
+    await pushNotification(userId, `wallet.${event}`, mail)
+    if (user.isVerified) await sendEmail({ to: user.email, ...mail })
+  })().catch(err => console.error(`[aviso billetera ${event}] no se pudo enviar:`, err.message))
+}
+
+module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved, notifyWallet }

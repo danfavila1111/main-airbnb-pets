@@ -24,6 +24,7 @@ import VerifyEmail from './pages/VerifyEmail'
 import Favorites from './pages/Favorites'
 import { FavoritesProvider } from './context/FavoritesContext'
 import { NotificationsProvider } from './context/NotificationsContext'
+import Earnings from './pages/Earnings'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -68,6 +69,7 @@ function App() {
 
             {/* Solo CAREGIVER */}
             <Route path="/caregiver-profile" element={<ProtectedRoute roles={['CAREGIVER']}><CaregiverProfile /></ProtectedRoute>} />
+            <Route path="/earnings" element={<ProtectedRoute roles={['CAREGIVER']}><Earnings /></ProtectedRoute>} />
 
             {/* Solo ADMIN */}
             <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />

@@ -1,4 +1,5 @@
 const prisma = require('../config/db')
+const { getPlatformWallet } = require('./wallet.service')
 const { SHOW_PRIVATE_PROFILE } = require('../config/privateFields')
 const { revokeAllSessions } = require('./session.service')
 const { documentsInclude } = require('./caregiverRequirements.service')
@@ -62,7 +63,8 @@ const getStats = async () => {
       refundedCount: refunded._count,
       refundedAmount: refunded._sum.amount || 0,
       platformFees: fees._sum.platformFee || 0
-    }
+    },
+    wallet: await getPlatformWallet()
   }
 }
 

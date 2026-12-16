@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, BellOff, CalendarDays, CheckCheck, Flag, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
+import { Bell, BellOff, CalendarDays, CheckCheck, Flag, RefreshCw, ShieldCheck, UserPlus, Wallet } from 'lucide-react'
 import { useNotifications } from '../context/NotificationsContext'
 import { Button, Skeleton } from './ui'
 import { timeAgo } from '../utils/format'
@@ -11,6 +11,7 @@ const iconFor = (type = '') => {
   if (type.startsWith('caregiver.')) return ShieldCheck
   if (type === 'admin.application') return UserPlus
   if (type.startsWith('admin.') || type.startsWith('report.')) return Flag
+  if (type.startsWith('wallet.')) return Wallet
   return Bell
 }
 

@@ -36,6 +36,9 @@ model User {
   caregiverDecisions CaregiverDecision[]
   favorites        Favorite[]
   notifications    Notification[]
+  earnings         CaregiverEarning[]
+  payoutAccount    PayoutAccount?
+  payouts          Payout[]
 
   @@map("users")
 }
@@ -116,6 +119,8 @@ model Booking {
   totalPrice         Float         @map("total_price")
   platformFee        Float         @map("platform_fee")
   cancellationReason String?       @map("cancellation_reason")
+  // Cuándo el cuidador la finalizó: desde ahí corre la espera para liberar su ganancia
+  completedAt        DateTime?     @map("completed_at")
   createdAt          DateTime      @default(now()) @map("created_at")
 
   owner     User             @relation("OwnerBookings", fields: [ownerId], references: [id])
@@ -125,6 +130,7 @@ model Booking {
   review    Review?
   messages  Message[]
   reports   Report[]
+  earning   CaregiverEarning?
 
   @@map("bookings")
 }
@@ -431,4 +437,86 @@ model Notification {
 
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+// Billetera del cuidador (services/wallet.service.js). El dinero que paga el dueño queda en custodia de
+// PetStay; al finalizar el cuidado nace la ganancia del cuidador (total - comisión), que se libera
+// HOLD_DAYS días después si no hay un reporte abierto contra él en esa reserva. Saldo disponible =
+// ganancias liberadas - retiros en proceso o pagados.
+model CaregiverEarning {
+  id          String    @id @default(uuid())
+  bookingId   String    @unique @map("booking_id")
+  caregiverId String    @map("caregiver_id")
+  amount      Float
+  availableAt DateTime  @map("available_at")
+  releasedAt  DateTime? @map("released_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  caregiver User    @relation(fields: [caregiverId], references: [id], onDelete: Cascade)
+
+  @@index([caregiverId])
+  @@map("caregiver_earnings")
+}
+
+enum PayoutMethod {
+  SAVINGS
+  CHECKING
+  NEQUI
+  DAVIPLATA
+}
+
+// Cuenta donde el cuidador recibe sus retiros (una por cuidador). accountNumber es privado: el cliente
+// de Prisma lo omite (config/db.js); se muestran los últimos 4 dígitos. Recibe retiros desde activeFrom
+// (24 h después de registrarla o cambiarla).
+model PayoutAccount {
+  id            String       @id @default(uuid())
+  userId        String       @unique @map("user_id")
+  method        PayoutMethod
+  bankCode      String?      @map("bank_code")
+  accountNumber String       @map("account_number")
+  accountLast4  String       @map("account_last4")
+  holderName    String       @map("holder_name")
+  activeFrom    DateTime     @map("active_from")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payout_accounts")
+}
+
+enum PayoutStatus {
+  AWAITING_CODE
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+// Retiro del saldo a la cuenta del cuidador (transferencia simulada). Se confirma con la contraseña y un
+// código de 6 dígitos enviado por correo (codeHash); luego se procesa solo. Los datos de la cuenta se
+// copian al confirmar.
+model Payout {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  amount        Float
+  status        PayoutStatus  @default(AWAITING_CODE)
+  method        PayoutMethod?
+  bankCode      String?       @map("bank_code")
+  accountLast4  String?       @map("account_last4")
+  holderName    String?       @map("holder_name")
+  codeHash      String?       @map("code_hash")
+  codeExpiresAt DateTime?     @map("code_expires_at")
+  codeAttempts  Int           @default(0) @map("code_attempts")
+  gatewayRef    String?       @map("gateway_ref")
+  failureReason String?       @map("failure_reason")
+  confirmedAt   DateTime?     @map("confirmed_at")
+  processedAt   DateTime?     @map("processed_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("payouts")
 }

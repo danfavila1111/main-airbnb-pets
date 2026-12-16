@@ -7,6 +7,7 @@ require('dotenv').config()
 const prisma = require('../src/config/db')
 const { hashPassword } = require('../src/utils/hash')
 const { sampleDocuments } = require('./sampleDocuments')
+const { HOLD_DAYS } = require('../src/services/wallet.service')
 
 const TEST_PASSWORD = 'Prueba123@'
 const PLATFORM_FEE_PERCENT = 0.15
@@ -197,6 +198,9 @@ const main = async () => {
     await prisma.petPhoto.deleteMany({ where: { pet: { ownerId: { in: ids } } } })
     await prisma.caregiverPhoto.deleteMany({ where: { profile: { userId: { in: ids } } } })
     await prisma.pet.updateMany({ where: { ownerId: { in: ids } }, data: { photoUrl: null } })
+    // Billetera: retiros y cuentas para retiros de las pruebas (las ganancias se borran con sus reservas)
+    await prisma.payout.deleteMany({ where: { userId: { in: ids } } })
+    await prisma.payoutAccount.deleteMany({ where: { userId: { in: ids } } })
   }
 
   if (await prisma.booking.count({ where: seedBookings }) === 0) {
@@ -248,6 +252,8 @@ const main = async () => {
         owner: c3, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Kiwi', from: -9, to: -7, status: 'COMPLETED',
         report: { by: 'caregiver', reason: 'LATE_PICKUP', description: 'El dueño recogió a Kiwi un día y medio después de lo acordado y no respondía el teléfono.' },
       },
+      // Completada hace un día: su ganancia sigue en espera en la billetera de cuidador2
+      { owner: c3, caregiver: cg2, cgEmail: 'cuidador2@prueba.com', pet: 'Kiwi', from: -4, to: -1, status: 'COMPLETED' },
       // Cancelada
       { owner: c3, caregiver: cg3, cgEmail: 'cuidador3@prueba.com', pet: 'Kiwi', from: 5, to: 8, status: 'CANCELLED', cancellationReason: 'Cambio de planes de viaje' },
     ]
@@ -266,6 +272,8 @@ const main = async () => {
           totalPrice,
           platformFee: Math.round(totalPrice * PLATFORM_FEE_PERCENT),
           cancellationReason: b.cancellationReason,
+          // Finalizada el día de entrega
+          completedAt: b.status === 'COMPLETED' ? day(b.to) : null,
           // 5 días antes del inicio, pero nunca en el futuro
           createdAt: new Date(Math.min(Date.now() - DAY_MS, day(b.from).getTime() - 5 * DAY_MS)),
         },
@@ -282,6 +290,18 @@ const main = async () => {
             cardBrand: 'Visa',
             cardLast4: '4242',
             paidAt: new Date(Math.min(Date.now(), day(b.from).getTime() - DAY_MS)),
+          },
+        })
+      }
+      // Ganancia del cuidador (services/wallet.service.js): se libera HOLD_DAYS días después de finalizar,
+      // salvo con un reporte abierto del dueño (la de Rocky queda retenida)
+      if (b.status === 'COMPLETED' && !b.unpaid) {
+        await prisma.caregiverEarning.create({
+          data: {
+            bookingId: booking.id,
+            caregiverId: b.caregiver.id,
+            amount: totalPrice - Math.round(totalPrice * PLATFORM_FEE_PERCENT),
+            availableAt: new Date(day(b.to).getTime() + HOLD_DAYS * DAY_MS),
           },
         })
       }

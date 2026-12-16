@@ -4,6 +4,7 @@ const { earliestStartDate } = require('../validations/booking.validation')
 const { SERVICE_CITY } = require('../config/location')
 const { TEST_CARDS, cardBrand } = require('../validations/payment.validation')
 const { findBlockConflict } = require('./availability.service')
+const { createEarning } = require('./wallet.service')
 
 const PLATFORM_FEE_PERCENT = 0.15
 const DAY_MS = 1000 * 60 * 60 * 24
@@ -236,10 +237,20 @@ const completeBooking = async (bookingId, caregiverId) => {
     throw new Error('El dueño aún no ha pagado esta reserva')
   }
 
-  return prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: 'COMPLETED' },
-    include: bookingInclude
+  // La ganancia del cuidador nace al finalizar (services/wallet.service.js). Con la reserva bloqueada:
+  // dos clics seguidos no crean dos ganancias.
+  return prisma.$transaction(async (tx) => {
+    await lockBooking(tx, bookingId)
+    const current = await tx.booking.findUnique({ where: { id: bookingId }, select: { status: true } })
+    if (current.status === 'COMPLETED') throw new Error('Esta reserva ya está finalizada')
+    const completedAt = new Date()
+    const updated = await tx.booking.update({
+      where: { id: bookingId },
+      data: { status: 'COMPLETED', completedAt },
+      include: bookingInclude
+    })
+    await createEarning(tx, updated, completedAt)
+    return updated
   })
 }
 

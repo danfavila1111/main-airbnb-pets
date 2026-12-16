@@ -1,4 +1,5 @@
 const adminService = require('../services/admin.service')
+const walletService = require('../services/wallet.service')
 const { rejectCaregiverSchema, suspendCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES } = require('../validations/admin.validation')
 const { emitToUser, emitToParticipants, disconnectUser } = require('../socket')
 const { notifyBooking, notifyCaregiverReview } = require('../services/notification.service')
@@ -118,4 +119,13 @@ const getCaregiverHistory = async (req, res) => {
   }
 }
 
-module.exports = { getCaregiverHistory, getStats, listCaregivers, approveCaregiver, rejectCaregiver, getSuspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserStatus }
+// Retiros de los cuidadores (se procesan solos; el admin solo los consulta)
+const listPayouts = async (req, res) => {
+  try {
+    res.json(await walletService.listPayouts())
+  } catch (error) {
+    handleError(res, error)
+  }
+}
+
+module.exports = { listPayouts, getCaregiverHistory, getStats, listCaregivers, approveCaregiver, rejectCaregiver, getSuspensionImpact, suspendCaregiver, reactivateCaregiver, listUsers, setUserStatus }

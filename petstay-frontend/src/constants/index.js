@@ -129,3 +129,46 @@ export const LOCALITIES_SORTED = [...LOCALITIES].sort((a, b) => a.localeCompare(
 export const PRICE_LIMITS = { min: 10000, max: 1000000 }
 export const MAX_NIGHTS = 60
 export const PLATFORM_FEE_PERCENT = 0.15
+
+// Billetera del cuidador. Bancos duplicados de validations/wallet.validation.js (backend): cambiar los dos.
+export const PAYOUT_BANKS = {
+  BANCOLOMBIA: 'Bancolombia',
+  BOGOTA: 'Banco de Bogotá',
+  DAVIVIENDA: 'Davivienda',
+  BBVA: 'BBVA Colombia',
+  OCCIDENTE: 'Banco de Occidente',
+  POPULAR: 'Banco Popular',
+  AV_VILLAS: 'Banco AV Villas',
+  CAJA_SOCIAL: 'Banco Caja Social',
+  COLPATRIA: 'Scotiabank Colpatria',
+  AGRARIO: 'Banco Agrario',
+  ITAU: 'Itaú',
+  FALABELLA: 'Banco Falabella',
+  PICHINCHA: 'Banco Pichincha',
+  GNB_SUDAMERIS: 'Banco GNB Sudameris',
+  BANCOOMEVA: 'Bancoomeva',
+  FINANDINA: 'Banco Finandina',
+  LULO: 'Lulo Bank',
+  NU: 'Nu Colombia',
+}
+export const PAYOUT_METHODS = [
+  { value: 'SAVINGS', label: 'Cuenta de ahorros', bank: true },
+  { value: 'CHECKING', label: 'Cuenta corriente', bank: true },
+  { value: 'NEQUI', label: 'Nequi', bank: false },
+  { value: 'DAVIPLATA', label: 'Daviplata', bank: false },
+]
+export const PAYOUT_METHOD_LABEL = Object.fromEntries(PAYOUT_METHODS.map(m => [m.value, m.label]))
+export const PAYOUT_STATUS = {
+  PROCESSING: { label: 'En proceso', tone: 'info' },
+  PAID: { label: 'Enviado', tone: 'success' },
+  FAILED: { label: 'Rechazado por el banco', tone: 'danger' },
+  CANCELLED: { label: 'Anulado', tone: 'neutral' },
+}
+// Estado de cada ganancia en la billetera
+export const EARNING_STATE = {
+  pending: { label: 'En espera', tone: 'warning' },
+  held: { label: 'Retenida por un reporte', tone: 'danger' },
+  available: { label: 'Disponible', tone: 'success' },
+}
+// "Bancolombia ···7890" o "Nequi ···1234"
+export const payoutDestination = (a) => `${a.bankName || PAYOUT_METHOD_LABEL[a.method]} ···${a.accountLast4}`

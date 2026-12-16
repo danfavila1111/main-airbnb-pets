@@ -160,7 +160,11 @@ const Dashboard = () => {
         <StatCard loading={loading} icon={CheckCircle2} label="Completadas" value={stats.completed} tone="bg-emerald-500/10 text-emerald-400" />
         {isOwner
           ? <StatCard loading={loading} icon={PawPrint} label="Mascotas" value={pets.length} tone="bg-brand-500/10 text-brand-300" />
-          : <StatCard loading={loading} icon={Wallet} label="Ganancias netas" value={formatCOP(stats.earnings)} tone="bg-brand-500/10 text-brand-300" />}
+          : (
+            <Link to="/earnings" className="block rounded-2xl transition hover:opacity-90" title="Ver mis ganancias y retirar">
+              <StatCard loading={loading} icon={Wallet} label="Ganancias netas · Retirar" value={formatCOP(stats.earnings)} tone="bg-brand-500/10 text-brand-300" />
+            </Link>
+          )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ShieldCheck, Users, PawPrint, Sparkles, CalendarDays, Wallet, Undo2, Percent, ArrowRight, RefreshCw, UserX } from 'lucide-react'
+import { ShieldCheck, Users, PawPrint, Sparkles, CalendarDays, Wallet, Undo2, Percent, ArrowRight, RefreshCw, UserX, Landmark, HandCoins, ArrowDownToLine } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
-import { Alert, Button, Card, CardHeader, Skeleton } from '../../components/ui'
-import { getAdminStats } from '../../services/admin.service'
-import { BOOKING_STATUS } from '../../constants'
+import { Alert, Avatar, Badge, Button, Card, CardHeader, Skeleton } from '../../components/ui'
+import { getAdminStats, getAdminPayouts } from '../../services/admin.service'
+import { BOOKING_STATUS, PAYOUT_STATUS, payoutDestination } from '../../constants'
 import { formatCOP, getErrorMessage, plural } from '../../utils/format'
 
 const Stat = ({ icon: Icon, label, value, hint, tone, to }) => {
@@ -27,12 +27,15 @@ const BOOKING_ORDER = ['PENDING', 'CONFIRMED', 'ACTIVE', 'COMPLETED', 'CANCELLED
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState(null)
+  const [payouts, setPayouts] = useState([])
   const [error, setError] = useState('')
 
   const load = async () => {
     setError('')
     try {
-      setStats(await getAdminStats())
+      const [s, p] = await Promise.all([getAdminStats(), getAdminPayouts()])
+      setStats(s)
+      setPayouts(p)
     } catch (err) {
       setError(getErrorMessage(err, 'No pudimos cargar el resumen'))
     }
@@ -92,6 +95,39 @@ const AdminDashboard = () => {
               <Stat icon={Undo2} label="Reembolsado" value={formatCOP(stats.payments.refundedAmount)} hint={plural(stats.payments.refundedCount, 'reembolso', 'reembolsos')} tone="bg-sky-500/10 text-sky-400" />
             </div>
           </section>
+
+          <section>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Dinero de los cuidadores</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Stat icon={Landmark} label="En custodia de PetStay" value={formatCOP(stats.wallet.custody)} hint="Pagos de los dueños que aún no salen" tone="bg-brand-500/10 text-brand-300" />
+              <Stat icon={HandCoins} label="Por pagar a cuidadores" value={formatCOP(stats.wallet.owedToCaregivers)} hint="Ganancias en espera o disponibles" tone="bg-amber-500/10 text-amber-400" />
+              <Stat icon={ArrowDownToLine} label="Pagado a cuidadores" value={formatCOP(stats.wallet.paidOut)} hint={stats.wallet.processing ? `${formatCOP(stats.wallet.processing)} en proceso` : 'Retiros enviados'} tone="bg-emerald-500/10 text-emerald-400" />
+            </div>
+          </section>
+
+          <Card>
+            <CardHeader title="Últimos retiros" description="Se procesan solos tras la confirmación del cuidador por correo" action={<ArrowDownToLine className="h-5 w-5 text-muted" />} />
+            {payouts.length === 0 ? (
+              <p className="text-sm text-muted">Todavía no hay retiros.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {payouts.slice(0, 8).map(p => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+                    <Avatar name={p.user.fullName} src={p.user.avatarUrl} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-fg">{p.user.fullName}</p>
+                      <p className="truncate text-xs text-muted">
+                        {new Date(p.confirmedAt || p.createdAt).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                        {p.accountLast4 && ` · ${payoutDestination(p)}`}{p.gatewayRef && ` · ${p.gatewayRef}`}
+                      </p>
+                    </div>
+                    <span className="font-semibold tabular-nums text-fg">{formatCOP(p.amount)}</span>
+                    <Badge tone={PAYOUT_STATUS[p.status].tone}>{PAYOUT_STATUS[p.status].label}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           <Card>
             <CardHeader title="Reservas" description={`${plural(totalBookings, 'reserva', 'reservas')} en total`} action={<CalendarDays className="h-5 w-5 text-muted" />} />

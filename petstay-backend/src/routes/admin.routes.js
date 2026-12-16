@@ -21,6 +21,7 @@ router.patch('/caregivers/:id/reactivate', admin.reactivateCaregiver)
 router.get('/reports', reports.listReports)
 router.patch('/reports/:id/resolve', reports.resolveReport)
 router.get('/users', admin.listUsers)
+router.get('/payouts', admin.listPayouts)
 router.patch('/users/:id/status', admin.setUserStatus)
 
 module.exports = router

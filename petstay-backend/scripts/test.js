@@ -35,6 +35,8 @@ const env = {
   GROQ_API_KEY: '',
   OUTBOX_DIR: '.outbox-test',
   FRONTEND_URL: 'http://localhost:5173',
+  // Los retiros de prueba se procesan al instante (services/wallet.service.js)
+  PAYOUT_PROCESS_SECONDS: '0',
 }
 
 const run = (cmd, args, opts = {}) => {

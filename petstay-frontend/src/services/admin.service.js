@@ -1,6 +1,8 @@
 import api from './api'
 
 export const getAdminStats = () => api.get('/admin/stats').then(r => r.data)
+// Últimos retiros de los cuidadores (se procesan solos)
+export const getAdminPayouts = () => api.get('/admin/payouts').then(r => r.data)
 // status: 'pending' | 'approved' | 'rejected' | 'draft'
 export const getAdminCaregivers = (status) => api.get('/admin/caregivers', { params: { status } }).then(r => r.data)
 export const approveCaregiver = (id) => api.patch(`/admin/caregivers/${id}/approve`).then(r => r.data)
