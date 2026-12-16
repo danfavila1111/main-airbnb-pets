@@ -169,7 +169,14 @@ const reactivateCaregiver = async (id, actorId) => {
   })
 }
 
-const listUsers = ({ search, role }) => {
+const listUsers = async ({ search, role }) => {
+  const users = await findUsers({ search, role })
+  const { countActiveByUser } = require('./strike.service')
+  const strikes = await countActiveByUser(users.map(u => u.id))
+  return users.map(u => ({ ...u, activeStrikes: strikes[u.id] || 0 }))
+}
+
+const findUsers = ({ search, role }) => {
   const q = typeof search === 'string' ? search.trim() : ''
   return prisma.user.findMany({
     where: {

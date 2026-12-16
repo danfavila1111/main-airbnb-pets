@@ -48,12 +48,20 @@ const reportInclude = {
       caregiverProfile: { select: { id: true, isApproved: true, rejectedAt: true, submittedAt: true, suspendedAt: true } }
     }
   },
-  booking: { select: { id: true, status: true, startDate: true, endDate: true, pet: { select: { name: true, species: true } } } }
+  booking: { select: { id: true, status: true, startDate: true, endDate: true, pet: { select: { name: true, species: true } } } },
+  strike: { select: { id: true, note: true, revokedAt: true } }
 }
 
 // status: open (los abiertos, del más antiguo al más nuevo) | closed (resueltos y descartados)
 // reportedId (opcional): solo los reportes sobre ese usuario
-const listReports = ({ status, reportedId }) => prisma.report.findMany({
+const listReports = async ({ status, reportedId }) => {
+  const reports = await findReports({ status, reportedId })
+  const { countActiveByUser } = require('./strike.service')
+  const strikes = await countActiveByUser([...new Set(reports.map(r => r.reportedId))])
+  return reports.map(r => ({ ...r, reported: { ...r.reported, activeStrikes: strikes[r.reportedId] || 0 } }))
+}
+
+const findReports = ({ status, reportedId }) => prisma.report.findMany({
   where: {
     ...(status === 'closed' ? { status: { in: ['RESOLVED', 'DISMISSED'] } } : status === 'open' ? { status: 'OPEN' } : {}),
     ...(reportedId && { reportedId: String(reportedId) })
@@ -63,14 +71,18 @@ const listReports = ({ status, reportedId }) => prisma.report.findMany({
   take: 200
 })
 
-const resolveReport = async (id, { outcome, resolution }) => {
+// strike: el admin confirma una falta de conducta del reportado (strike.service.js). Los efectos (bloqueo al
+// llegar al límite y avisos) los aplica el controlador después de responder.
+const resolveReport = async (id, { outcome, resolution, strike, strikeNote }, adminId) => {
   const report = await prisma.report.findUnique({ where: { id } })
   if (!report) throw withStatus('Reporte no encontrado', 404)
   if (report.status !== 'OPEN') throw withStatus('Este reporte ya fue cerrado', 400)
-  return prisma.report.update({
-    where: { id },
-    data: { status: outcome, resolution, resolvedAt: new Date() },
-    include: reportInclude
+  const { createStrike } = require('./strike.service')
+  return prisma.$transaction(async (tx) => {
+    const closed = await tx.report.updateMany({ where: { id, status: 'OPEN' }, data: { status: outcome, resolution, resolvedAt: new Date() } })
+    if (!closed.count) throw withStatus('Este reporte ya fue cerrado', 400)
+    if (strike && outcome === 'RESOLVED') await createStrike(tx, { userId: report.reportedId, reportId: id, note: strikeNote, adminId })
+    return tx.report.findUnique({ where: { id }, include: reportInclude })
   })
 }
 

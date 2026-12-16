@@ -7,7 +7,7 @@ import SuspendCaregiverModal from '../../components/admin/SuspendCaregiverModal'
 import { useToast } from '../../context/ToastContext'
 import { useSocketEvent } from '../../context/SocketContext'
 import { getAdminReports, resolveReport, setUserActive } from '../../services/admin.service'
-import { BOOKING_STATUS, REPORT_REASON_LABEL, REPORT_STATUS, ROLE_LABEL, SPECIES_MAP, reviewStatus } from '../../constants'
+import { BOOKING_STATUS, REPORT_REASON_LABEL, REPORT_STATUS, ROLE_LABEL, SPECIES_MAP, STRIKE_LIMIT, reviewStatus } from '../../constants'
 import { firstName, formatDate, getErrorMessage, getFieldErrors } from '../../utils/format'
 
 const TABS = [
@@ -58,6 +58,7 @@ const ReportCard = ({ report: r, onResolve, onSuspend, onDeactivate, onFilter })
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {profileStatus && <Badge tone={PROFILE_BADGE[profileStatus].tone}>{PROFILE_BADGE[profileStatus].label}</Badge>}
             {!r.reported.isActive && <Badge tone="danger">Cuenta desactivada</Badge>}
+            <Badge tone={r.reported.activeStrikes ? 'warning' : 'neutral'}>{r.reported.activeStrikes || 0} de {STRIKE_LIMIT} faltas</Badge>
             <button type="button" onClick={() => onFilter(r.reported)} className="text-xs font-semibold text-brand-300 hover:underline">
               Ver todos sus reportes
             </button>
@@ -76,6 +77,11 @@ const ReportCard = ({ report: r, onResolve, onSuspend, onDeactivate, onFilter })
         <p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm text-soft">
           <span className="font-semibold text-fg">{r.status === 'RESOLVED' ? 'Resuelto' : 'Descartado'} el {formatDate(r.resolvedAt)}.</span>{' '}
           Respuesta a quien reportó: {r.resolution}
+          {r.strike && (
+            <span className="mt-2 block text-amber-300">
+              {r.strike.revokedAt ? 'Falta de conducta confirmada y luego anulada' : 'Falta de conducta confirmada'}: {r.strike.note}
+            </span>
+          )}
         </p>
       )}
 
@@ -121,6 +127,9 @@ const AdminReports = () => {
   const [resolution, setResolution] = useState('')
   const [resolveError, setResolveError] = useState('')
   const [resolving, setResolving] = useState(false)
+  const [strike, setStrike] = useState(false)
+  const [strikeNote, setStrikeNote] = useState('')
+  const [strikeError, setStrikeError] = useState('')
   const [suspendTarget, setSuspendTarget] = useState(null)
 
   const load = async () => {
@@ -149,6 +158,9 @@ const AdminReports = () => {
     setResolveTarget({ report, outcome })
     setResolution(text)
     setResolveError('')
+    setStrike(false)
+    setStrikeNote('')
+    setStrikeError('')
   }
 
   const handleResolve = async (e) => {
@@ -158,9 +170,20 @@ const AdminReports = () => {
       setResolveError('Escribe una respuesta de al menos 10 caracteres; el dueño la recibirá por correo')
       return
     }
+    const note = strikeNote.trim()
+    if (strike && note.length < 10) {
+      setStrikeError('Explica la falta en al menos 10 caracteres (la verá la persona sancionada)')
+      return
+    }
     setResolving(true)
     try {
-      await resolveReport(resolveTarget.report.id, resolveTarget.outcome, text)
+      await resolveReport(resolveTarget.report.id, resolveTarget.outcome, text, strike ? { strike: true, strikeNote: note } : {})
+      if (strike) {
+        const n = (resolveTarget.report.reported.activeStrikes || 0) + 1
+        toast[n >= STRIKE_LIMIT ? 'error' : 'info'](n >= STRIKE_LIMIT
+          ? `${firstName(resolveTarget.report.reported.fullName)} llegó a ${STRIKE_LIMIT} faltas: su cuenta se bloqueó automáticamente`
+          : `Falta registrada: ${firstName(resolveTarget.report.reported.fullName)} lleva ${n} de ${STRIKE_LIMIT}`)
+      }
       setItems(list => list.filter(r => r.id !== resolveTarget.report.id))
       toast.success(resolveTarget.outcome === 'RESOLVED' ? 'Reporte resuelto; le avisamos a quien reportó' : 'Reporte descartado; le avisamos a quien reportó')
       setResolveTarget(null)
@@ -307,6 +330,36 @@ const AdminReports = () => {
             maxLength={500}
             error={resolveError}
           />
+          {resolveTarget?.outcome === 'RESOLVED' && (
+            <div className="mt-4 rounded-xl border border-line px-4 py-3">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-fg">
+                <input type="checkbox" checked={strike} onChange={e => { setStrike(e.target.checked); setStrikeError('') }} className="mt-0.5 h-4 w-4 accent-brand-600" />
+                <span>
+                  <span className="font-semibold">Confirmar falta de conducta</span>
+                  <span className="block text-xs text-muted">
+                    {resolveTarget.report.reported.fullName} lleva {resolveTarget.report.reported.activeStrikes || 0} de {STRIKE_LIMIT}.
+                    {(resolveTarget.report.reported.activeStrikes || 0) + 1 >= STRIKE_LIMIT
+                      ? ' Con esta llega al límite y su cuenta se bloqueará automáticamente.'
+                      : ' Con ' + STRIKE_LIMIT + ' vigentes su cuenta se bloquea sola; cada una vence a los 12 meses.'}
+                  </span>
+                </span>
+              </label>
+              {strike && (
+                <Textarea
+                  className="mt-3"
+                  label="Motivo de la falta"
+                  required
+                  value={strikeNote}
+                  onChange={e => { setStrikeNote(e.target.value); setStrikeError('') }}
+                  placeholder="Ej. Dejó a la mascota sola sin avisar al dueño."
+                  rows={2}
+                  maxLength={500}
+                  error={strikeError}
+                  hint="Lo verá la persona sancionada, con cuántas faltas lleva."
+                />
+              )}
+            </div>
+          )}
         </form>
       </Modal>
     </AppLayout>

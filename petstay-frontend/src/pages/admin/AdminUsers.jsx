@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search, RefreshCw, UserX, UserCheck } from 'lucide-react'
+import { Search, RefreshCw, UserX, UserCheck, ShieldAlert } from 'lucide-react'
 import AppLayout, { PageHeader } from '../../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Input, Select, Skeleton } from '../../components/ui'
 import { useToast } from '../../context/ToastContext'
 import { getAdminUsers, setUserActive } from '../../services/admin.service'
-import { ROLE_LABEL, reviewStatus } from '../../constants'
+import { ROLE_LABEL, STRIKE_LIMIT, reviewStatus } from '../../constants'
+import StrikesModal from '../../components/admin/StrikesModal'
 import { formatDate, getErrorMessage, plural } from '../../utils/format'
 
 const ROLE_TONE = { OWNER: 'brand', CAREGIVER: 'info', ADMIN: 'warning' }
@@ -33,6 +34,7 @@ const AdminUsers = () => {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [strikesUser, setStrikesUser] = useState(null)
   const [target, setTarget] = useState(null)
   const [saving, setSaving] = useState(false)
   const requestRef = useRef(0)
@@ -119,6 +121,7 @@ const AdminUsers = () => {
                       <Badge tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</Badge>
                       {review && <Badge tone={review.tone}>{review.label}</Badge>}
                       {!u.isActive && <Badge tone="danger" dot>Desactivada</Badge>}
+                      {u.activeStrikes > 0 && <Badge tone="warning">{u.activeStrikes} de {STRIKE_LIMIT} faltas</Badge>}
                     </div>
                     <p className="truncate text-sm text-muted">{u.email}{u.phone ? ` · ${u.phone}` : ''}</p>
                     <p className="text-xs text-muted">
@@ -127,15 +130,19 @@ const AdminUsers = () => {
                   </div>
                 </div>
                 {u.role !== 'ADMIN' && (
+                  <div className="flex gap-2 self-start sm:self-center">
+                  <Button size="sm" variant="ghost" leftIcon={ShieldAlert} onClick={() => setStrikesUser({ ...u, suspended: !!u.caregiverProfile?.suspendedAt })}>
+                    Faltas
+                  </Button>
                   <Button
                     size="sm"
                     variant={u.isActive ? 'danger-ghost' : 'secondary'}
                     leftIcon={u.isActive ? UserX : UserCheck}
                     onClick={() => setTarget(u)}
-                    className="self-start sm:self-center"
                   >
                     {u.isActive ? 'Desactivar' : 'Reactivar'}
                   </Button>
+                  </div>
                 )}
               </div>
             )
@@ -156,6 +163,7 @@ const AdminUsers = () => {
           : 'Podrá volver a iniciar sesión con su correo y contraseña.'}
         confirmLabel={target?.isActive ? 'Desactivar cuenta' : 'Reactivar cuenta'}
       />
+      <StrikesModal user={strikesUser} onClose={() => setStrikesUser(null)} onChanged={load} />
     </AppLayout>
   )
 }

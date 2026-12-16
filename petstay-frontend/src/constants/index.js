@@ -195,3 +195,7 @@ export const CLAIM_STATUS = {
   DECIDED: { label: 'Decidido por PetStay', tone: 'neutral' },
 }
 export const isClaimActive = (claim) => ['OPEN', 'ESCALATED'].includes(claim?.status)
+
+// Faltas de conducta (backend: services/strike.service.js): 3 vigentes bloquean la cuenta; cada una vence a los 12 meses
+export const STRIKE_LIMIT = 3
+export const STRIKE_MONTHS = 12

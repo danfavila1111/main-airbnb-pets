@@ -23,4 +23,11 @@ const userStatusSchema = z.object({
 
 const CAREGIVER_STATUSES = ['pending', 'approved', 'rejected', 'draft', 'suspended']
 
-module.exports = { rejectCaregiverSchema, suspendCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES }
+// Anular una falta de conducta (strike.service.js)
+const revokeStrikeSchema = z.object({
+  reason: z.string({ error: 'Explica por qué anulas la falta' }).trim()
+    .min(10, 'Explica por qué anulas la falta en al menos 10 caracteres')
+    .max(300, 'El motivo no puede superar 300 caracteres')
+})
+
+module.exports = { revokeStrikeSchema, rejectCaregiverSchema, suspendCaregiverSchema, userStatusSchema, CAREGIVER_STATUSES }

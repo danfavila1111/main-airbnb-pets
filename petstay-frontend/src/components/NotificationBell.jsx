@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, BellOff, CalendarDays, CheckCheck, Flag, RefreshCw, ShieldCheck, UserPlus, Wallet, Scale } from 'lucide-react'
+import { Bell, BellOff, CalendarDays, CheckCheck, Flag, RefreshCw, ShieldCheck, UserPlus, Wallet, Scale, ShieldAlert } from 'lucide-react'
 import { useNotifications } from '../context/NotificationsContext'
 import { Button, Skeleton } from './ui'
 import { timeAgo } from '../utils/format'
@@ -12,6 +12,7 @@ const iconFor = (type = '') => {
   if (type === 'admin.claim' || type.startsWith('booking.claim')) return Scale
   if (type.startsWith('admin.') || type.startsWith('report.')) return Flag
   if (type.startsWith('wallet.')) return Wallet
+  if (type.startsWith('conduct.')) return ShieldAlert
   if (type.startsWith('booking.')) return CalendarDays
   return Bell
 }

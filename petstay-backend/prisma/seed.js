@@ -201,6 +201,9 @@ const main = async () => {
     // Billetera: retiros y cuentas para retiros de las pruebas (las ganancias se borran con sus reservas)
     await prisma.payout.deleteMany({ where: { userId: { in: ids } } })
     await prisma.payoutAccount.deleteMany({ where: { userId: { in: ids } } })
+    // Faltas de conducta de las pruebas (strike.service.js); una cuenta bloqueada por faltas vuelve a quedar activa
+    await prisma.conductStrike.deleteMany({ where: { userId: { in: ids } } })
+    await prisma.user.updateMany({ where: seedUsers, data: { isActive: true } })
   }
 
   if (await prisma.booking.count({ where: seedBookings }) === 0) {

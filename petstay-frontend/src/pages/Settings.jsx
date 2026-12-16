@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Camera, Trash2, User, Mail, Lock, ImageIcon, ShieldCheck } from 'lucide-react'
+import { Camera, Trash2, User, Mail, Lock, ImageIcon, ShieldCheck, ShieldAlert } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import { Alert, Avatar, Button, Card, CardHeader, Input, PasswordInput, PasswordStrength, Skeleton } from '../components/ui'
-import { getMe, updateMe } from '../services/users.service'
-import { ROLE_LABEL } from '../constants'
+import { getMe, getMyStrikes, updateMe } from '../services/users.service'
+import { ROLE_LABEL, STRIKE_LIMIT, STRIKE_MONTHS } from '../constants'
 import { validateConfirm, validateEmail, validateFullName, validatePassword, validatePhone } from '../utils/validators'
-import { getErrorMessage, memberSince } from '../utils/format'
+import { formatDate, getErrorMessage, memberSince } from '../utils/format'
 import { IMAGE_ACCEPT, checkImageFile, resizeImage } from '../utils/image'
 import FlagCO from '../components/FlagCO'
 
@@ -17,6 +17,7 @@ const TABS = [
   { id: 'personal', label: 'Datos personales', icon: User },
   { id: 'email', label: 'Correo electrónico', icon: Mail },
   { id: 'password', label: 'Contraseña', icon: Lock },
+  { id: 'conducta', label: 'Conducta', icon: ShieldAlert, roles: ['OWNER', 'CAREGIVER'] },
 ]
 
 const stripPrefix = (phone) => (phone || '').replace(/^\+57/, '')
@@ -315,12 +316,55 @@ const PasswordSection = () => {
   )
 }
 
+// Faltas de conducta vigentes que confirmó PetStay al revisar reportes ("1 de 3")
+const ConductSection = () => {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    getMyStrikes().then(setData).catch(err => setError(getErrorMessage(err, 'No pudimos cargar tus faltas')))
+  }, [])
+  return (
+    <Card>
+      <CardHeader title="Faltas de conducta" description={`PetStay registra una falta cuando confirma, al revisar un reporte, que no se respetaron las normas. Cada una caduca a los ${STRIKE_MONTHS} meses; con ${STRIKE_LIMIT} vigentes la cuenta se bloquea automáticamente.`} />
+      {error ? <Alert>{error}</Alert> : !data ? <Skeleton className="h-24" /> : (
+        <>
+          <div className="flex items-center gap-4 rounded-xl border border-line bg-tint/5 px-4 py-3">
+            <div className="flex gap-1.5" aria-hidden="true">
+              {Array.from({ length: data.limit }, (_, i) => (
+                <span key={i} className={`h-3 w-8 rounded-full ${i < data.count ? 'bg-red-500' : 'bg-line'}`} />
+              ))}
+            </div>
+            <p className="text-sm font-semibold text-fg">{data.count} de {data.limit} faltas vigentes</p>
+          </div>
+          {data.count === 0 ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300"><ShieldCheck className="h-4 w-4" /> No tienes faltas. ¡Gracias por cuidar la comunidad!</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {data.strikes.map(s => (
+                <li key={s.id} className="rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm">
+                  <p className="text-fg">{s.note}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {s.report?.booking?.pet?.name && `Reserva de ${s.report.booking.pet.name} · `}Registrada el {formatDate(s.createdAt)} · caduca el {formatDate(s.expiresAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.count === data.limit - 1 && <Alert tone="warning" className="mt-4">Una falta más bloqueará tu cuenta automáticamente.</Alert>}
+        </>
+      )}
+    </Card>
+  )
+}
+
 const Settings = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const [me, setMe] = useState(null)
   const [loadError, setLoadError] = useState('')
 
-  const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'perfil'
+  const { user } = useAuth()
+  const tabs = TABS.filter(t => !t.roles || t.roles.includes(user?.role))
+  const tab = tabs.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'perfil'
 
   useEffect(() => {
     getMe().then(setMe).catch(err => setLoadError(getErrorMessage(err, 'No pudimos cargar tu cuenta')))
@@ -334,7 +378,7 @@ const Settings = () => {
 
       <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
         <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0" aria-label="Secciones de configuración">
-          {TABS.map(({ id, label, icon: Icon }) => {
+          {tabs.map(({ id, label, icon: Icon }) => {
             const active = tab === id
             return (
               <button
@@ -362,6 +406,7 @@ const Settings = () => {
               {tab === 'personal' && <PersonalSection key={me.fullName + me.phone} me={me} onSaved={merge} />}
               {tab === 'email' && <EmailSection me={me} onSaved={merge} />}
               {tab === 'password' && <PasswordSection />}
+              {tab === 'conducta' && <ConductSection />}
             </>
           )}
         </div>

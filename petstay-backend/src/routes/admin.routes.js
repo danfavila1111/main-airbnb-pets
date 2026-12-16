@@ -4,6 +4,7 @@ const { authenticate, authorize } = require('../middlewares/auth.middleware')
 const { serveDocumentForAdmin } = require('../controllers/caregiverDocument.controller')
 const reports = require('../controllers/report.controller')
 const claims = require('../controllers/claim.controller')
+const strikes = require('../controllers/strike.controller')
 
 const router = express.Router()
 
@@ -29,5 +30,8 @@ router.patch('/claims/:id/decide', claims.decideClaim)
 router.get('/users', admin.listUsers)
 router.get('/payouts', admin.listPayouts)
 router.patch('/users/:id/status', admin.setUserStatus)
+// Faltas de conducta de un usuario; se anulan con motivo
+router.get('/users/:id/strikes', strikes.listUserStrikes)
+router.patch('/strikes/:id/revoke', strikes.revokeStrike)
 
 module.exports = router

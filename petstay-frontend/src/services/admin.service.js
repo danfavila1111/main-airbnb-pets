@@ -22,7 +22,8 @@ export const getCaregiverHistory = (profileId) => api.get(`/admin/caregivers/${p
 export const getAdminReports = (status, reportedId) =>
   api.get('/admin/reports', { params: { status, ...(reportedId && { reportedId }) } }).then(r => r.data)
 // outcome: 'RESOLVED' | 'DISMISSED'; resolution: respuesta que el dueño recibe por correo
-export const resolveReport = (id, outcome, resolution) => api.patch(`/admin/reports/${id}/resolve`, { outcome, resolution }).then(r => r.data)
+// strike + strikeNote: confirmar una falta de conducta del reportado (solo al resolver)
+export const resolveReport = (id, outcome, resolution, strike = {}) => api.patch(`/admin/reports/${id}/resolve`, { outcome, resolution, ...strike }).then(r => r.data)
 export const getAdminUsers = (params) => api.get('/admin/users', { params }).then(r => r.data)
 export const setUserActive = (id, isActive) => api.patch(`/admin/users/${id}/status`, { isActive }).then(r => r.data)
 
@@ -34,3 +35,7 @@ export const fetchAdminClaimPhoto = (claimId, photoId) =>
   api.get(`/admin/claims/${claimId}/photos/${photoId}`, { responseType: 'blob' }).then(r => r.data)
 // ownerPercent: % de lo pagado que vuelve al dueño (0 = todo al cuidador)
 export const decideClaim = (id, ownerPercent, resolution) => api.patch(`/admin/claims/${id}/decide`, { ownerPercent, resolution }).then(r => r.data)
+
+// Faltas de conducta de un usuario (vigentes, vencidas y anuladas) y anulación con motivo
+export const getUserStrikes = (userId) => api.get(`/admin/users/${userId}/strikes`).then(r => r.data)
+export const revokeStrike = (id, reason) => api.patch(`/admin/strikes/${id}/revoke`, { reason }).then(r => r.data)

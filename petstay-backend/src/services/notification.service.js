@@ -458,6 +458,30 @@ const notifyReportResolved = (reportId) => {
   })().catch(err => console.error('[aviso reporte cerrado] no se pudo enviar:', err.message))
 }
 
+// Falta de conducta confirmada (strike.service.js): al sancionado, con cuántas lleva y si se bloqueó la cuenta.
+// blocked: null | 'suspended' | 'deactivated'. Se envía aunque la cuenta quede desactivada (para que sepa por qué).
+const notifyStrike = (userId, { count, limit, note, blocked }) => {
+  (async () => {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, isVerified: true } })
+    if (!user) return
+    const paragraphs = [
+      `Hola ${firstName(user.fullName)}, al revisar un reporte sobre una de tus reservas confirmamos una falta a las normas de conducta de PetStay.`,
+      `Motivo: ${note}`
+    ]
+    if (blocked === 'suspended') paragraphs.push(`Con esta ya son ${count} faltas vigentes, así que tu perfil de cuidador quedó suspendido automáticamente: ya no aparece en las búsquedas y se cancelaron tus reservas pendientes y confirmadas. Si crees que es un error, responde a este correo.`)
+    else if (blocked === 'deactivated') paragraphs.push(`Con esta ya son ${count} faltas vigentes, así que tu cuenta quedó desactivada automáticamente. Si crees que es un error, responde a este correo.`)
+    else paragraphs.push(`Llevas ${count} de ${limit} faltas vigentes. Cada falta caduca a los 12 meses; si llegas a ${limit}, tu cuenta se bloqueará automáticamente.`)
+    const mail = {
+      subject: blocked ? 'Tu cuenta de PetStay fue bloqueada' : `Recibiste una falta de conducta (${count} de ${limit})`,
+      title: blocked ? 'Bloqueamos tu cuenta' : 'Recibiste una falta de conducta',
+      paragraphs,
+      ...(!blocked && { action: { label: 'Ver mis faltas', url: `${frontendUrl()}/settings?tab=conducta` } })
+    }
+    await pushNotification(userId, 'conduct.strike', mail)
+    if (user.isVerified) await sendEmail({ to: user.email, ...mail })
+  })().catch(err => console.error('[aviso falta de conducta] no se pudo enviar:', err.message))
+}
+
 // Billetera del cuidador (services/wallet.service.js): cuenta para retiros y resultado de cada retiro.
 // El código para confirmar un retiro no pasa por aquí (va solo por correo, nunca a la campana).
 const accountLabel = (a) => a.bankName ? `${a.bankName} terminada en ${a.accountLast4}` : `${a.method === 'NEQUI' ? 'Nequi' : 'Daviplata'} terminado en ${a.accountLast4}`
@@ -511,4 +535,4 @@ const notifyWallet = (userId, event, extra) => {
   })().catch(err => console.error(`[aviso billetera ${event}] no se pudo enviar:`, err.message))
 }
 
-module.exports = { notifyAdminsClaimEscalated, notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved, notifyWallet }
+module.exports = { notifyStrike, notifyAdminsClaimEscalated, notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved, notifyWallet }

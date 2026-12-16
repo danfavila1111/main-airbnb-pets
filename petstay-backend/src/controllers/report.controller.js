@@ -1,7 +1,9 @@
 const reportService = require('../services/report.service')
 const { createReportSchema, resolveReportSchema } = require('../validations/report.validation')
 const { notifyAdminsNewReport, notifyReportResolved } = require('../services/notification.service')
-const { emitToAdmins } = require('../socket')
+const { emitToAdmins, emitToUser, emitToParticipants, disconnectUser } = require('../socket')
+const { enforceLimit, STRIKE_LIMIT } = require('../services/strike.service')
+const { notifyStrike, notifyBooking } = require('../services/notification.service')
 const { handleError } = require('../utils/errors')
 
 // Un participante reporta un problema con el otro (dueño → cuidador o cuidador → dueño)
@@ -27,12 +29,29 @@ const listReports = async (req, res) => {
   }
 }
 
+// Tras confirmar una falta: bloquea la cuenta si llegó al límite y avisa al sancionado
+const applyStrike = (userId, adminId, note) => {
+  (async () => {
+    const result = await enforceLimit(userId, adminId)
+    notifyStrike(userId, { count: result.count, limit: STRIKE_LIMIT, note, blocked: result.blocked })
+    if (result.blocked === 'suspended') {
+      emitToUser(userId, 'caregiver_review', { status: 'suspended', reason: result.profile.suspensionReason })
+      for (const { booking, refunded } of result.cancelled) {
+        emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
+        notifyBooking('cancelledByPlatform', booking.id, { refunded })
+      }
+    }
+    if (result.blocked === 'deactivated') disconnectUser(userId)
+  })().catch(err => console.error('[falta de conducta] no se pudo aplicar:', err.message))
+}
+
 const resolveReport = async (req, res) => {
   try {
     const data = resolveReportSchema.parse(req.body || {})
-    const report = await reportService.resolveReport(req.params.id, data)
+    const report = await reportService.resolveReport(req.params.id, data, req.user.id)
     res.json(report)
     notifyReportResolved(report.id)
+    if (report.strike) applyStrike(report.reportedId, req.user.id, report.strike.note)
   } catch (error) {
     handleError(res, error, error.status || 400)
   }
