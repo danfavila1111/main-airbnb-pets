@@ -1,11 +1,24 @@
 const prisma = require('../config/db')
-const { autoCompleteOverdue } = require('./booking.service')
+const { autoCompleteOverdue, refundNotStarted, dueStartReminders, AUTO_COMPLETE_DAYS } = require('./booking.service')
 const { notifyBooking } = require('./notification.service')
 const { emitToParticipants } = require('../socket')
 
-// Cierra las reservas en curso que el cuidador no finalizó (booking.service.js: autoCompleteOverdue),
-// avisa a los dos (correo + campana) y actualiza sus pantallas por socket.
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Plazos de las reservas (booking.service.js), con avisos por correo + campana y actualización por socket:
+// - en curso sin finalizar → se finalizan solas (autoCompleteOverdue)
+// - pagadas sin iniciar → recordatorio al cuidador (dueStartReminders) y luego reembolso al dueño (refundNotStarted)
+// Devuelve cuántas reservas finalizó.
 const runAutoComplete = async () => {
+  for (const b of await dueStartReminders()) {
+    notifyBooking('notStartedReminder', b.id, { deadline: new Date(b.endDate.getTime() + AUTO_COMPLETE_DAYS * DAY_MS) })
+  }
+  for (const booking of await refundNotStarted()) {
+    emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
+    notifyBooking('notStartedRefundOwner', booking.id)
+    notifyBooking('notStartedRefundCaregiver', booking.id)
+  }
+
   const closed = await autoCompleteOverdue()
   for (const booking of closed) {
     emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })

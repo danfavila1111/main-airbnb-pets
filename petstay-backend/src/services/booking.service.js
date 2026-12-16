@@ -259,9 +259,13 @@ const completeBooking = async (bookingId, caregiverId) => {
 // y el dueño pueda dejar su reseña. Queda autoCompleted = true. Devuelve las reservas cerradas.
 // Lo llama services/bookingAutoComplete.service.js (al arrancar y cada hora), que además avisa.
 const AUTO_COMPLETE_DAYS = 2
+// Las fechas de reserva son medianoche UTC del día elegido; en Bogotá (UTC-5) ese día empieza 5 h después.
+// Los plazos se cumplen a la medianoche de Bogotá, la que se le anuncia al usuario ("se finalizará sola el 17").
+const BOGOTA_OFFSET_MS = 5 * 60 * 60 * 1000
+const deadlineCutoff = () => new Date(Date.now() - AUTO_COMPLETE_DAYS * DAY_MS - BOGOTA_OFFSET_MS)
 const autoCompleteOverdue = async () => {
   const due = await prisma.booking.findMany({
-    where: { status: 'ACTIVE', endDate: { lte: new Date(Date.now() - AUTO_COMPLETE_DAYS * DAY_MS) } },
+    where: { status: 'ACTIVE', endDate: { lte: deadlineCutoff() } },
     select: { id: true }
   })
   const closed = []
@@ -283,6 +287,52 @@ const autoCompleteOverdue = async () => {
     if (booking) closed.push(booking)
   }
   return closed
+}
+
+// Reembolso automático: si el dueño pagó y el cuidador nunca pulsó "Iniciar cuidado", para PetStay el
+// cuidado no consta. AUTO_COMPLETE_DAYS días después de la entrega se cancela con reembolso completo al
+// dueño y el cuidador no recibe nada (regla definitiva: registrar el inicio es responsabilidad del cuidador).
+// Antes, un día después de la fecha de llegada, se le recuerda una vez (dueStartReminders).
+const NOT_STARTED_REASON = 'Reembolsada automáticamente: el cuidador no inició el cuidado en la app'
+const paidConfirmed = { status: 'CONFIRMED', payment: { is: { status: 'APPROVED' } } }
+
+const refundNotStarted = async () => {
+  const due = await prisma.booking.findMany({
+    where: { ...paidConfirmed, endDate: { lte: deadlineCutoff() } },
+    select: { id: true }
+  })
+  const refunded = []
+  for (const { id } of due) {
+    const booking = await prisma.$transaction(async (tx) => {
+      await lockBooking(tx, id)
+      const current = await tx.booking.findUnique({ where: { id }, include: { payment: true } })
+      // Pudo iniciarlo el cuidador (o cancelarla alguien) mientras tanto
+      if (current.status !== 'CONFIRMED' || !isPaid(current)) return null
+      return (await cancelLockedBooking(tx, current, NOT_STARTED_REASON)).booking
+    })
+    if (booking) refunded.push(booking)
+  }
+  return refunded
+}
+
+// Reservas pagadas cuya llegada fue hace más de un día y siguen sin iniciar: se marca el recordatorio
+// (una sola vez, con updateMany condicionado) y se devuelven para avisar al cuidador
+const dueStartReminders = async () => {
+  const due = await prisma.booking.findMany({
+    where: {
+      ...paidConfirmed,
+      startReminderSentAt: null,
+      startDate: { lte: new Date(Date.now() - DAY_MS - BOGOTA_OFFSET_MS) },
+      endDate: { gt: deadlineCutoff() }
+    },
+    select: { id: true, endDate: true }
+  })
+  const marked = []
+  for (const b of due) {
+    const { count } = await prisma.booking.updateMany({ where: { id: b.id, startReminderSentAt: null }, data: { startReminderSentAt: new Date() } })
+    if (count) marked.push(b)
+  }
+  return marked
 }
 
 // Cancela dentro de una transacción una reserva pendiente o confirmada (ya bloqueada y leída con su pago).
@@ -411,5 +461,8 @@ module.exports = {
   cancelCaregiverBookings,
   payBooking,
   autoCompleteOverdue,
-  AUTO_COMPLETE_DAYS
+  refundNotStarted,
+  dueStartReminders,
+  AUTO_COMPLETE_DAYS,
+  NOT_STARTED_REASON
 }

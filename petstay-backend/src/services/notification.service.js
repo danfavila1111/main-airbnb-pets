@@ -121,6 +121,40 @@ const BOOKING_EMAILS = {
     ],
     action: { label: 'Calificar al cuidador', url: `${frontendUrl()}/my-bookings?status=COMPLETED` }
   }),
+  // Reembolso automático por no iniciar el cuidado (booking.service.js: refundNotStarted)
+  notStartedReminder: (b, { deadline }) => ({
+    to: 'caregiver',
+    subject: `Importante: no has iniciado el cuidado de ${b.pet.name}`,
+    title: 'Aún no inicias este cuidado',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, la llegada de ${b.pet.name} era el ${formatDay(b.startDate)} y todavía no pulsas "Iniciar cuidado" en PetStay.`,
+      `Si no lo haces antes del ${formatDay(deadline)}, el pago se reembolsará automáticamente al dueño y no recibirás nada por esta reserva.`,
+      'Esta regla es definitiva: registrar el inicio del cuidado en la app es responsabilidad del cuidador, y no se aceptan reclamaciones por reservas reembolsadas por este motivo.'
+    ],
+    action: { label: 'Iniciar el cuidado', url: `${frontendUrl()}/my-bookings?status=CONFIRMED` }
+  }),
+  notStartedRefundCaregiver: (b) => ({
+    to: 'caregiver',
+    subject: `Reserva reembolsada: ${b.pet.name} ${dates(b)}`,
+    title: 'Reembolsamos esta reserva al dueño',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, nunca pulsaste "Iniciar cuidado" en la reserva de ${b.pet.name} ${dates(b)}, así que para PetStay el cuidado no ocurrió.`,
+      `Reembolsamos el pago completo a ${b.owner.fullName} y no recibirás pago por esta reserva.`,
+      'Como te avisamos, esta decisión es definitiva y no admite reclamaciones: registrar el inicio del cuidado en la app es tu responsabilidad.'
+    ],
+    action: { label: 'Ver mis solicitudes', url: `${frontendUrl()}/my-bookings?status=CANCELLED` }
+  }),
+  notStartedRefundOwner: (b) => ({
+    to: 'owner',
+    subject: `Te reembolsamos la reserva de ${b.pet.name}`,
+    title: 'Te devolvimos tu dinero',
+    paragraphs: [
+      `${b.caregiver.fullName} nunca registró el inicio del cuidado de ${b.pet.name} ${dates(b)}, así que cancelamos la reserva.`,
+      `Te reembolsamos el pago completo: ${formatCOP(b.payment?.amount ?? b.totalPrice)}.`,
+      'Si algo salió mal con este cuidador, puedes reportarlo desde Mis reservas.'
+    ],
+    action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings?status=CANCELLED` }
+  }),
   // Al cuidador: el sistema finalizó la reserva por él. extra.availableAt: cuándo se libera su ganancia
   autoCompleted: (b, { availableAt } = {}) => ({
     to: 'caregiver',
@@ -148,6 +182,7 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
 }
 
 // event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed | autoCompleted
+// | notStartedReminder | notStartedRefundCaregiver | notStartedRefundOwner
 const notifyBooking = (event, bookingId, extra) => {
   sendBookingEmail(event, bookingId, extra)
     .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))

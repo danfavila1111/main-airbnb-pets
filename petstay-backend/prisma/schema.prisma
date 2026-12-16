@@ -123,6 +123,8 @@ model Booking {
   completedAt        DateTime?     @map("completed_at")
   // true = la cerró el sistema AUTO_COMPLETE_DAYS días después de la entrega (el cuidador no la finalizó)
   autoCompleted      Boolean       @default(false) @map("auto_completed")
+  // Cuándo se le recordó al cuidador que no ha iniciado un cuidado ya pagado (una sola vez)
+  startReminderSentAt DateTime?    @map("start_reminder_sent_at")
   createdAt          DateTime      @default(now()) @map("created_at")
 
   owner     User             @relation("OwnerBookings", fields: [ownerId], references: [id])

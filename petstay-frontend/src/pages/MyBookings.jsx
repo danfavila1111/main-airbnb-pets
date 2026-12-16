@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2, ShieldAlert } from 'lucide-react'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2, ShieldAlert, AlertTriangle, Info } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
@@ -59,6 +59,8 @@ const Lifecycle = ({ status }) => {
 
 const hasStarted = (b) => new Date(b.startDate).getTime() <= Date.now()
 const isPaid = (b) => b.payment?.status === 'APPROVED'
+// Plazo para iniciar o finalizar: AUTO_COMPLETE_DAYS días después de la entrega (fechas a medianoche UTC)
+const deadlineOf = (b) => new Date(new Date(b.endDate).getTime() + AUTO_COMPLETE_DAYS * 86400000)
 // Dueño y cuidador pueden reportarse si la reserva no está pendiente, hasta REPORT_WINDOW_DAYS días
 // después de su fin y una sola vez cada uno (mismo criterio que el backend: report.service.js)
 const canReportBooking = (b) => b.status !== 'PENDING' && !b.reports?.length
@@ -175,10 +177,37 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
 
       <Lifecycle status={b.status} />
 
+      {/* Pagada y sin iniciar: se reembolsa sola al dueño (refundNotStarted en booking.service.js) */}
+      {canStart && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-3 py-2.5 text-sm text-red-300">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <div>
+            <p className="font-semibold">Aún no has iniciado este cuidado</p>
+            <p className="mt-0.5">Pulsa "Iniciar cuidado" cuando recibas a {b.pet?.name}. Si no lo haces antes del {formatDate(deadlineOf(b), { day: 'numeric', month: 'long' })}, el pago se reembolsará automáticamente al dueño y no recibirás nada por esta reserva.</p>
+            <p className="mt-1 text-xs">Esta regla es definitiva y no admite reclamaciones: registrar el inicio del cuidado en la app es tu responsabilidad.</p>
+          </div>
+        </div>
+      )}
+      {waitingStart && (
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-line bg-tint/5 px-3 py-2 text-sm text-muted">
+          <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span>Cuando recibas a {b.pet?.name}, pulsa "Iniciar cuidado". Si no registras el inicio, el pago se reembolsa al dueño {plural(AUTO_COMPLETE_DAYS, 'día', 'días')} después de la entrega y no recibes nada.</span>
+        </p>
+      )}
+      {isOwner && b.status === 'CONFIRMED' && isPaid(b) && hasStarted(b) && (
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm text-sky-300">
+          <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span>{b.caregiver?.fullName} aún no registra que recibió a {b.pet?.name}. Si no lo hace antes del {formatDate(deadlineOf(b), { day: 'numeric', month: 'long' })}, te reembolsaremos el pago completo automáticamente.</span>
+        </p>
+      )}
+      {b.status === 'CANCELLED' && !isOwner && b.cancellationReason?.startsWith('Reembolsada automáticamente') && (
+        <p className="mt-2 text-xs text-muted">No recibes pago por esta reserva: el inicio del cuidado nunca se registró en la app.</p>
+      )}
+
       {b.status === 'ACTIVE' && !isOwner && new Date(b.endDate) <= new Date() && (
         <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-200">
           <Clock className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          <span>La entrega era el {formatDate(b.endDate, { day: 'numeric', month: 'long' })}. Pulsa "Finalizar cuidado" cuando entregues a {b.pet?.name}; si no, se finalizará sola el {formatDate(new Date(new Date(b.endDate).getTime() + AUTO_COMPLETE_DAYS * 86400000), { day: 'numeric', month: 'long' })}.</span>
+          <span>La entrega era el {formatDate(b.endDate, { day: 'numeric', month: 'long' })}. Pulsa "Finalizar cuidado" cuando entregues a {b.pet?.name}; si no, se finalizará sola el {formatDate(deadlineOf(b), { day: 'numeric', month: 'long' })}.</span>
         </p>
       )}
 
