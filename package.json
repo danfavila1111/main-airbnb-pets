@@ -8,6 +8,8 @@
     "test": "npm --prefix petstay-backend test",
     "build": "npm --prefix petstay-frontend run build",
     "seed": "npm --prefix petstay-backend run seed --",
+    "db:respaldo": "npm --prefix petstay-backend run db:respaldo --",
+    "db:restaurar": "npm --prefix petstay-backend run db:restaurar --",
     "install:all": "npm --prefix petstay-backend install && npm --prefix petstay-frontend install"
   }
 }

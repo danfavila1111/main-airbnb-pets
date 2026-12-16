@@ -10,6 +10,8 @@
     "email:test": "node scripts/test-email.js",
     "admin:create": "node scripts/create-admin.js",
     "documents:purge": "node scripts/purge-documents.js",
+    "db:respaldo": "node scripts/db.js respaldo",
+    "db:restaurar": "node scripts/db.js restaurar",
     "test": "node scripts/test.js"
   },
   "repository": {
