@@ -4,8 +4,10 @@ const prisma = require('../config/db')
 const CHAT_OPEN_STATUSES = ['PENDING', 'CONFIRMED', 'ACTIVE']
 const MAX_MESSAGE_LENGTH = 1000
 
+// photo: { id } si el mensaje trae foto (la imagen se pide aparte: GET /api/messages/photos/:id)
 const messageInclude = {
-  sender: { select: { id: true, fullName: true, avatarUrl: true } }
+  sender: { select: { id: true, fullName: true, avatarUrl: true } },
+  photo: { select: { id: true } }
 }
 
 const isParticipant = (booking, userId) =>
@@ -90,6 +92,33 @@ const sendMessage = async (bookingId, userId, rawContent) => {
   return { booking, message }
 }
 
+// Mensaje con foto (cuerpo ya validado con validateImage): mismas reglas que un mensaje de texto
+const sendPhotoMessage = async (bookingId, userId, data, mimeType) => {
+  const booking = await getParticipantBooking(bookingId, userId)
+  if (!CHAT_OPEN_STATUSES.includes(booking.status)) {
+    throw new Error('Esta conversación está cerrada porque la reserva finalizó o fue cancelada')
+  }
+  const message = await prisma.message.create({
+    data: { bookingId: booking.id, senderId: userId, content: '', photo: { create: { data, mimeType } } },
+    include: messageInclude
+  })
+  return { booking, message }
+}
+
+// La foto solo la ven los participantes de la reserva
+const getMessagePhoto = async (photoId, userId) => {
+  const photo = await prisma.messagePhoto.findUnique({
+    where: { id: String(photoId) },
+    include: { message: { select: { booking: { select: { ownerId: true, caregiverId: true } } } } }
+  })
+  if (!photo || !isParticipant(photo.message.booking, userId)) {
+    const error = new Error('Foto no encontrada')
+    error.status = 404
+    throw error
+  }
+  return photo
+}
+
 // Marca como leídos los mensajes que el otro participante envió
 const markAsRead = async (bookingId, userId) => {
   const booking = await getParticipantBooking(bookingId, userId)
@@ -114,6 +143,8 @@ module.exports = {
   listConversations,
   getMessages,
   sendMessage,
+  sendPhotoMessage,
+  getMessagePhoto,
   markAsRead,
   getUnreadCount
 }

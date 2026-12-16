@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, CheckCheck, Lock, MessageCircle, Search, Send, CalendarDays, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, Lock, MessageCircle, Search, Send, CalendarDays, RefreshCw, ImagePlus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocket, useSocketEvent } from '../context/SocketContext'
 import AppLayout from '../components/layout/AppLayout'
 import { Alert, Avatar, Badge, Button, EmptyState, Skeleton, Spinner } from '../components/ui'
-import { getConversations, getMessages, markAsRead, sendMessage, MAX_MESSAGE_LENGTH } from '../services/messages.service'
+import { getConversations, getMessages, markAsRead, sendMessage, sendPhoto, MAX_MESSAGE_LENGTH } from '../services/messages.service'
+import ChatPhoto from '../components/ChatPhoto'
+import { IMAGE_ACCEPT, checkImageFile, fitImage } from '../utils/image'
 import { BOOKING_STATUS, SPECIES_MAP } from '../constants'
 import { firstName, formatDate, getErrorMessage } from '../utils/format'
 
@@ -61,7 +63,7 @@ const ConversationItem = ({ c, active, myId }) => {
         <div className="flex items-center justify-between gap-2">
           <p className={`truncate text-xs ${c.unreadCount ? 'text-soft' : 'text-muted'}`}>
             {last
-              ? <>{last.senderId === myId && <span className="text-muted">Tú: </span>}{last.content}</>
+              ? <>{last.senderId === myId && <span className="text-muted">Tú: </span>}{last.content || (last.photo ? '📷 Foto' : '')}</>
               : <span className="italic">{c.pet?.name} · {st?.label}</span>}
           </p>
           {c.unreadCount > 0 && (
@@ -130,15 +132,18 @@ const ConversationList = ({ conversations, activeId, myId, loading, error, onRet
 
 /* ---------- Panel de chat ---------- */
 
-const MessageBubble = ({ message, mine, showTail }) => (
+const MessageBubble = ({ message, mine, showTail, onPhotoLoad }) => {
+  const hasPhoto = message.photo || message.localUrl
+  return (
   <div className={`flex ${mine ? 'justify-end' : 'justify-start'} ${showTail ? 'mt-3' : 'mt-0.5'}`}>
-    <div className={`max-w-[80%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${
+    <div className={`max-w-[80%] sm:max-w-[70%] rounded-2xl ${hasPhoto ? 'p-1.5' : 'px-3.5 py-2'} text-sm shadow-sm ${
       mine
         ? `bg-brand-600 text-white ${showTail ? 'rounded-br-md' : ''}`
         : `bg-elevated text-fg ${showTail ? 'rounded-bl-md' : ''}`
     } ${message.pending ? 'opacity-60' : ''}`}>
-      <p className="whitespace-pre-wrap break-words leading-relaxed">{message.content}</p>
-      <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? 'text-white/70' : 'text-muted'}`}>
+      {hasPhoto && <ChatPhoto photoId={message.photo?.id} localUrl={message.localUrl} onLoad={onPhotoLoad} />}
+      {message.content && <p className="whitespace-pre-wrap break-words leading-relaxed">{message.content}</p>}
+      <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${hasPhoto ? 'px-1.5' : ''} ${mine ? 'text-white/70' : 'text-muted'}`}>
         {formatTime(message.sentAt)}
         {mine && (message.pending
           ? <Spinner className="h-2.5 w-2.5" />
@@ -148,7 +153,8 @@ const MessageBubble = ({ message, mine, showTail }) => (
       </div>
     </div>
   </div>
-)
+  )
+}
 
 const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
   const { socket, connected, setActiveBooking, refreshUnread } = useSocket()
@@ -303,6 +309,36 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
     }
   }
 
+  // Foto: se reduce en el navegador (lado mayor 1280 px) y se envía como mensaje
+  const photoInputRef = useRef(null)
+  const handlePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !isOpen) return
+    const invalid = checkImageFile(file)
+    if (invalid) { setSendError(invalid); return }
+    setSendError('')
+    const tempId = `tmp-${Date.now()}`
+    let localUrl
+    try {
+      const blob = await fitImage(file, 1280)
+      localUrl = URL.createObjectURL(blob)
+      setMessages(ms => [...ms, { id: tempId, content: '', localUrl, senderId: myId, sentAt: new Date().toISOString(), pending: true }])
+      requestAnimationFrame(() => scrollToBottom(true))
+      const saved = await sendPhoto(bookingId, blob)
+      setMessages(ms => {
+        const withoutTemp = ms.filter(m => m.id !== tempId)
+        return withoutTemp.some(m => m.id === saved.id) ? withoutTemp : [...withoutTemp, saved]
+      })
+      onMessage(saved)
+    } catch (err) {
+      setMessages(ms => ms.filter(m => m.id !== tempId))
+      setSendError(getErrorMessage(err, 'No se pudo enviar la foto'))
+    } finally {
+      if (localUrl) setTimeout(() => URL.revokeObjectURL(localUrl), 60000)
+    }
+  }
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSend(e)
   }
@@ -363,7 +399,7 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
                     <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-medium capitalize text-muted">{dayLabel(m.sentAt)}</span>
                   </div>
                 )}
-                <MessageBubble message={m} mine={m.senderId === myId} showTail={showTail} />
+                <MessageBubble message={m} mine={m.senderId === myId} showTail={showTail} onPhotoLoad={i === messages.length - 1 ? () => scrollToBottom() : undefined} />
               </div>
             )
           })
@@ -376,6 +412,10 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
           {sendError && <p role="alert" className="mb-2 px-1 text-xs text-red-400">{sendError}</p>}
           {!connected && <p className="mb-2 px-1 text-xs text-amber-400">Reconectando… los mensajes se enviarán igual.</p>}
           <div className="flex items-end gap-2">
+            <input ref={photoInputRef} type="file" accept={IMAGE_ACCEPT} className="hidden" onChange={handlePhoto} aria-hidden="true" tabIndex={-1} />
+            <Button type="button" variant="secondary" size="icon" className="!h-11 !w-11 !rounded-xl flex-shrink-0" onClick={() => photoInputRef.current?.click()} aria-label="Enviar una foto" title="Enviar una foto">
+              <ImagePlus className="h-4 w-4" />
+            </Button>
             <textarea
               ref={inputRef}
               value={draft}

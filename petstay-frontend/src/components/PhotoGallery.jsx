@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 // Cuadrícula de fotos ({ id, url, caption }) que se amplían al hacer clic.
 // En la vista ampliada: flechas o ← → para cambiar de foto, Esc o clic afuera para cerrar.
-const Lightbox = ({ photos, index, onClose, onMove }) => {
+export const Lightbox = ({ photos, index, onClose, onMove }) => {
   const photo = photos[index]
 
   useEffect(() => {
@@ -29,8 +29,8 @@ const Lightbox = ({ photos, index, onClose, onMove }) => {
       <figure className="relative flex max-h-full max-w-5xl flex-col items-center" onClick={e => e.stopPropagation()}>
         <img src={photo.url} alt={photo.caption || `Foto ${index + 1}`} className="max-h-[80vh] max-w-full rounded-xl object-contain" />
         <figcaption className="mt-3 text-center text-sm text-white/80">
-          {photo.caption && <span className="font-medium text-white">{photo.caption} · </span>}
-          {index + 1} de {photos.length}
+          {photo.caption && <span className="font-medium text-white">{photo.caption}{photos.length > 1 && ' · '}</span>}
+          {photos.length > 1 && `${index + 1} de ${photos.length}`}
         </figcaption>
         {photos.length > 1 && (
           <>

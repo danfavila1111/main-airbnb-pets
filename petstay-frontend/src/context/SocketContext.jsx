@@ -66,7 +66,7 @@ export const SocketProvider = ({ children }) => {
       if (activeBookingRef.current === message.bookingId) return
       setUnreadCount(c => c + 1)
       if (!pathRef.current.startsWith('/messages')) {
-        toast.info(`💬 ${firstName(message.sender?.fullName)}: ${message.content.slice(0, 60)}${message.content.length > 60 ? '…' : ''}`)
+        toast.info(`💬 ${firstName(message.sender?.fullName)}: ${message.content ? `${message.content.slice(0, 60)}${message.content.length > 60 ? '…' : ''}` : '📷 Te envió una foto'}`)
       }
     }
     socket.on('new_message', onNewMessage)

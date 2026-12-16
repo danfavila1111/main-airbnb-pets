@@ -182,10 +182,25 @@ model Message {
   isRead    Boolean  @default(false) @map("is_read")
   sentAt    DateTime @default(now()) @map("sent_at")
 
-  booking Booking @relation(fields: [bookingId], references: [id])
-  sender  User    @relation(fields: [senderId], references: [id])
+  booking Booking       @relation(fields: [bookingId], references: [id])
+  sender  User          @relation(fields: [senderId], references: [id])
+  // Mensaje con foto (content puede ir vacío)
+  photo   MessagePhoto?
 
   @@map("messages")
+}
+
+// Foto enviada en el chat (privada: GET /api/messages/photos/:id, solo los participantes de la reserva)
+model MessagePhoto {
+  id        String   @id @default(uuid())
+  messageId String   @unique @map("message_id")
+  data      Bytes
+  mimeType  String   @map("mime_type")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@map("message_photos")
 }
 
 model RefreshToken {
