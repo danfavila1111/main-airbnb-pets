@@ -41,6 +41,7 @@ model User {
   payouts          Payout[]
   claimsMade       Claim[]            @relation("ClaimOwner")
   claimsReceived   Claim[]            @relation("ClaimCaregiver")
+  claimsDecided    Claim[]            @relation("ClaimDecider")
 
   @@map("users")
 }
@@ -582,11 +583,18 @@ model Claim {
   // Reembolso finalmente devuelto al dueño (0 = nada)
   refundAmount      Float?      @map("refund_amount")
   resolvedAt        DateTime?   @map("resolved_at")
+  escalatedAt       DateTime?   @map("escalated_at")
+  // Decisión del admin: % de lo pagado que vuelve al dueño (0 = todo al cuidador, 100 = todo al dueño)
+  ownerPercent      Int?        @map("owner_percent")
+  // Explicación del admin que reciben los dos
+  resolution        String?
+  decidedById       String?     @map("decided_by_id")
   createdAt         DateTime    @default(now()) @map("created_at")
 
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   owner     User    @relation("ClaimOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   caregiver User    @relation("ClaimCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  decidedBy User?   @relation("ClaimDecider", fields: [decidedById], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@map("claims")

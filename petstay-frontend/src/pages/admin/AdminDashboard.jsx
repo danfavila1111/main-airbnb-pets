@@ -70,6 +70,12 @@ const AdminDashboard = () => {
               <Link to="/admin/reports" className="font-semibold text-red-300 hover:underline">Revisar reportes</Link>
             </Alert>
           )}
+          {stats.claims?.escalated > 0 && (
+            <Alert tone="warning">
+              {plural(stats.claims.escalated, 'reclamo espera', 'reclamos esperan')} tu decisión.{' '}
+              <Link to="/admin/claims" className="font-semibold hover:underline">Revisar reclamos</Link>
+            </Alert>
+          )}
           {stats.caregivers.pending > 0 && (
             <Alert tone="warning">
               {plural(stats.caregivers.pending, 'cuidador espera', 'cuidadores esperan')} revisión.{' '}

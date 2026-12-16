@@ -7,17 +7,18 @@ import { getMessagePhoto } from '../services/messages.service'
 // Las fotos del chat son privadas: se bajan con la sesión y se muestran desde una URL local.
 // Se guardan en memoria para no volver a bajarlas al cambiar de conversación.
 const cache = new Map()
-const loadPhoto = (id) => {
+const loadPhoto = (id, fetcher) => {
   if (!cache.has(id)) {
-    const promise = getMessagePhoto(id).then(blob => URL.createObjectURL(blob))
+    const promise = fetcher(id).then(blob => URL.createObjectURL(blob))
     promise.catch(() => cache.delete(id))
     cache.set(id, promise)
   }
   return cache.get(id)
 }
 
-/** Foto de un mensaje: photoId (guardada) o localUrl (la que se está enviando). Clic para ampliar. */
-const ChatPhoto = ({ photoId, localUrl, onLoad }) => {
+/** Foto de un mensaje: photoId (guardada) o localUrl (la que se está enviando). Clic para ampliar.
+ *  fetcher: cómo bajarla (el admin usa la ruta de reclamos escalados). */
+const ChatPhoto = ({ photoId, localUrl, onLoad, fetcher = getMessagePhoto }) => {
   const [url, setUrl] = useState(localUrl || null)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
@@ -25,9 +26,9 @@ const ChatPhoto = ({ photoId, localUrl, onLoad }) => {
   useEffect(() => {
     if (localUrl || !photoId) return undefined
     let alive = true
-    loadPhoto(photoId).then(u => alive && setUrl(u)).catch(() => alive && setFailed(true))
+    loadPhoto(photoId, fetcher).then(u => alive && setUrl(u)).catch(() => alive && setFailed(true))
     return () => { alive = false }
-  }, [photoId, localUrl])
+  }, [photoId, localUrl, fetcher])
 
   if (failed) {
     return <span className="flex h-24 w-40 items-center justify-center gap-1.5 rounded-xl bg-black/10 text-xs opacity-80"><ImageOff className="h-4 w-4" /> No se pudo cargar</span>

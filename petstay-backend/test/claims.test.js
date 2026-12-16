@@ -1,6 +1,7 @@
 const { describe, test } = require('node:test')
 const assert = require('node:assert/strict')
-const { api, prisma, createOwner, createCaregiver, createBooking, mails, waitFor } = require('./helpers')
+const { api, prisma, createOwner, createAdmin, createCaregiver, createBooking, mails, waitFor } = require('./helpers')
+const { samplePng } = require('../prisma/sampleDocuments')
 const { runAutoComplete } = require('../src/services/bookingAutoComplete.service')
 
 // 4 noches de $50.000 = $200.000 pagados; ganancia = $170.000 (15 % de comisión)
@@ -115,6 +116,80 @@ describe('Reclamos del dueño', () => {
     assert.equal((await api('POST', `/claims/${claim.id}/accept`, { token: cg.token })).status, 400)
     assert.ok(await waitFor(() => mails(owner.user.email).find(m => /Se cerró tu reclamo/.test(m.subject))))
     assert.ok(await waitFor(() => mails(cg.user.email).find(m => /Se cerró el reclamo/.test(m.subject))))
+    await releaseNow(booking)
+    assert.equal((await wallet(cg)).balance.available, 170000)
+  })
+
+  test('escalado: solo pasadas las 72 h y con una foto del dueño; el admin ve el chat y decide un reparto', async () => {
+    const { owner, cg, booking } = await finishedBooking()
+    const admin = await createAdmin()
+    const { data: claim } = await openClaim(owner, booking, { requestedAmount: 100000 })
+    const escalate = () => api('POST', `/claims/${claim.id}/escalate`, { token: owner.token })
+
+    assert.match((await escalate()).data.error, /72 horas/, 'antes del plazo no se puede')
+    assert.equal((await api('GET', `/admin/claims/${claim.id}`, { token: admin.token })).status, 404, 'el admin no ve el chat de un reclamo sin escalar')
+
+    await prisma.claim.update({ where: { id: claim.id }, data: { negotiationEndsAt: new Date(Date.now() - 1000) } })
+    assert.match((await escalate()).data.error, /al menos una foto/)
+    assert.equal((await api('POST', `/claims/${claim.id}/escalate`, { token: cg.token })).status, 403, 'el cuidador no escala')
+
+    const photo = await api('POST', `/messages/${booking.id}/photo`, { token: owner.token, body: samplePng(), headers: { 'Content-Type': 'image/png' } })
+    assert.equal(photo.status, 201)
+    await api('POST', `/messages/${booking.id}`, { token: cg.token, json: { content: 'Yo sí le di el heno.' } })
+    const up = await escalate()
+    assert.equal(up.status, 200, JSON.stringify(up.data))
+    assert.equal(up.data.status, 'ESCALATED')
+    assert.equal((await escalate()).status, 400)
+    assert.ok(await waitFor(() => mails(cg.user.email).find(m => /pasó a PetStay/.test(m.subject))))
+    assert.ok(await waitFor(() => mails(admin.user.email).find(m => /Reclamo por decidir/.test(m.subject))))
+    assert.equal((await api('POST', `/claims/${claim.id}/accept`, { token: cg.token })).status, 400, 'escalado ya no se acepta: decide PetStay')
+    assert.equal((await api('POST', `/messages/${booking.id}`, { token: cg.token, json: { content: 'Mi versión' } })).status, 201, 'el chat sigue abierto')
+
+    // El escalado nunca vence solo
+    await prisma.claim.update({ where: { id: claim.id }, data: { escalationEndsAt: new Date(Date.now() - 1000) } })
+    await runAutoComplete()
+    assert.equal((await prisma.claim.findUnique({ where: { id: claim.id } })).status, 'ESCALATED')
+
+    // El admin: lista, detalle con el chat y la foto
+    const list = (await api('GET', '/admin/claims', { token: admin.token })).data
+    assert.ok(list.some(c => c.id === claim.id))
+    assert.equal((await api('GET', '/admin/stats', { token: admin.token })).data.claims.escalated >= 1, true)
+    const detail = (await api('GET', `/admin/claims/${claim.id}`, { token: admin.token })).data
+    assert.equal(detail.messages.length, 3)
+    const photoId = detail.messages.find(m => m.photo).photo.id
+    const img = await api('GET', `/admin/claims/${claim.id}/photos/${photoId}`, { token: admin.token })
+    assert.equal(img.status, 200)
+    assert.equal(img.headers.get('content-type'), 'image/png')
+    assert.equal((await api('GET', `/admin/claims/${claim.id}`, { token: owner.token })).status, 403, 'solo admins')
+
+    // Decide: 25 % de los $200.000 al dueño = $50.000
+    assert.equal((await api('PATCH', `/admin/claims/${claim.id}/decide`, { token: admin.token, json: { ownerPercent: 25, resolution: 'corta' } })).status, 400)
+    const decided = await api('PATCH', `/admin/claims/${claim.id}/decide`, { token: admin.token, json: { ownerPercent: 25, resolution: 'Las fotos muestran la jaula sucia, pero el cuidado se cumplió en lo demás.' } })
+    assert.equal(decided.status, 200, JSON.stringify(decided.data))
+    assert.equal(decided.data.status, 'DECIDED')
+    assert.equal(decided.data.refundAmount, 50000)
+    assert.equal(decided.data.decidedBy.id, admin.user.id)
+    assert.equal((await api('PATCH', `/admin/claims/${claim.id}/decide`, { token: admin.token, json: { ownerPercent: 0, resolution: 'Otra decisión distinta a la primera.' } })).status, 400, 'no se decide dos veces')
+
+    const earning = await prisma.caregiverEarning.findUnique({ where: { bookingId: booking.id } })
+    assert.equal(earning.amount, 150000 - 22500)
+    assert.ok(await waitFor(() => mails(owner.user.email).find(m => /decidió tu reclamo/.test(m.subject))))
+    assert.ok(await waitFor(() => mails(cg.user.email).find(m => /decidió el reclamo/.test(m.subject))))
+    const seen = await myBooking(owner, booking)
+    assert.equal(seen.claim.resolution, 'Las fotos muestran la jaula sucia, pero el cuidado se cumplió en lo demás.')
+    assert.equal((await api('POST', `/messages/${booking.id}`, { token: cg.token, json: { content: 'Ok' } })).status, 400, 'decidido, el chat se cierra')
+    await releaseNow(booking)
+    assert.equal((await wallet(cg)).balance.available, 127500)
+  })
+
+  test('decisión a favor del cuidador: no hay reembolso y la ganancia queda completa', async () => {
+    const { owner, cg, booking } = await finishedBooking()
+    const { data: claim } = await openClaim(owner, booking)
+    await prisma.claim.update({ where: { id: claim.id }, data: { status: 'ESCALATED', escalatedAt: new Date() } })
+    const admin = await createAdmin()
+    const r = await api('PATCH', `/admin/claims/${claim.id}/decide`, { token: admin.token, json: { ownerPercent: 0, resolution: 'El chat muestra que el cuidado se hizo como se acordó.' } })
+    assert.equal(r.data.refundAmount, 0)
+    assert.equal((await prisma.payment.findUnique({ where: { bookingId: booking.id } })).refundedAmount, 0)
     await releaseNow(booking)
     assert.equal((await wallet(cg)).balance.available, 170000)
   })

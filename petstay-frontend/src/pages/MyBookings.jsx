@@ -7,7 +7,7 @@ import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import PaymentModal from '../components/PaymentModal'
 import { ClaimBox, OpenClaimModal } from '../components/ClaimPanel'
-import { acceptClaim, withdrawClaim } from '../services/claims.service'
+import { acceptClaim, escalateClaim, withdrawClaim } from '../services/claims.service'
 import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Select, Skeleton, Textarea } from '../components/ui'
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
@@ -105,7 +105,7 @@ const PaymentInfo = ({ booking: b, isOwner }) => {
   return null
 }
 
-const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, onReport, onClaim, onWithdrawClaim, onAcceptClaim, busy }) => {
+const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, onReport, onClaim, onWithdrawClaim, onAcceptClaim, onEscalateClaim, busy }) => {
   const st = BOOKING_STATUS[b.status] || BOOKING_STATUS.PENDING
   const nights = nightsBetween(b.startDate, b.endDate)
   const other = isOwner ? b.caregiver : b.owner
@@ -229,7 +229,7 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
         </p>
       )}
 
-      {b.claim && <ClaimBox booking={b} isOwner={isOwner} onWithdraw={onWithdrawClaim} onAccept={onAcceptClaim} />}
+      {b.claim && <ClaimBox booking={b} isOwner={isOwner} onWithdraw={onWithdrawClaim} onAccept={onAcceptClaim} onEscalate={onEscalateClaim} />}
 
       {canClaim && (
         <p className="mt-4 flex items-start gap-2 rounded-xl border border-line bg-tint/5 px-3 py-2 text-sm text-muted">
@@ -437,6 +437,24 @@ const MyBookings = () => {
     }
   }
 
+  const claimCopy = claimAction && {
+    accept: {
+      title: '¿Aceptar el reembolso?',
+      description: `Se le devolverán ${formatCOP(claimAction.booking.claim.requestedAmount)} al dueño y tu ganancia de esta reserva bajará en esa proporción. No se puede deshacer.`,
+      confirm: 'Sí, aceptar',
+    },
+    withdraw: {
+      title: '¿Retirar el reclamo?',
+      description: 'El pago al cuidador seguirá su curso normal y no podrás volver a reclamar sobre esta reserva.',
+      confirm: 'Retirar reclamo',
+    },
+    escalate: {
+      title: '¿Llevar el caso a PetStay?',
+      description: 'El equipo de PetStay leerá la conversación de esta reserva y las fotos, y decidirá cómo se reparte el pago: todo al cuidador, todo para ti o una parte para cada uno. Su decisión es definitiva.',
+      confirm: 'Llevar a PetStay',
+    },
+  }[claimAction.action]
+
   const handleClaimOpened = (claim) => {
     replaceBooking({ id: claim.bookingId, claim, claimDeadline: null })
     setClaimTarget(null)
@@ -447,9 +465,13 @@ const MyBookings = () => {
     const { booking, action } = claimAction
     setClaimBusy(true)
     try {
-      const claim = await (action === 'accept' ? acceptClaim : withdrawClaim)(booking.claim.id)
+      const claim = await ({ accept: acceptClaim, withdraw: withdrawClaim, escalate: escalateClaim })[action](booking.claim.id)
       replaceBooking({ id: booking.id, claim })
-      toast.success(action === 'accept' ? `Aceptaste el reembolso. Le devolveremos ${formatCOP(claim.refundAmount)} al dueño.` : 'Retiraste el reclamo.')
+      toast.success({
+        accept: `Aceptaste el reembolso. Le devolveremos ${formatCOP(claim.refundAmount)} al dueño.`,
+        withdraw: 'Retiraste el reclamo.',
+        escalate: 'Llevamos tu caso a PetStay. Te avisaremos la decisión por correo.'
+      }[action])
       setClaimAction(null)
       getMyBookings().then(setBookings).catch(() => {})
     } catch (err) {
@@ -554,6 +576,7 @@ const MyBookings = () => {
               onClaim={setClaimTarget}
               onWithdrawClaim={(b) => setClaimAction({ booking: b, action: 'withdraw' })}
               onAcceptClaim={(b) => setClaimAction({ booking: b, action: 'accept' })}
+              onEscalateClaim={(b) => setClaimAction({ booking: b, action: 'escalate' })}
               onPay={setPayTarget}
             />
           ))}
@@ -612,12 +635,10 @@ const MyBookings = () => {
         onClose={() => setClaimAction(null)}
         onConfirm={handleClaimAction}
         loading={claimBusy}
-        tone={claimAction?.action === 'accept' ? 'primary' : 'danger'}
-        title={claimAction?.action === 'accept' ? '¿Aceptar el reembolso?' : '¿Retirar el reclamo?'}
-        description={claimAction?.action === 'accept'
-          ? `Se le devolverán ${formatCOP(claimAction.booking.claim.requestedAmount)} al dueño y tu ganancia de esta reserva bajará en esa proporción. No se puede deshacer.`
-          : 'El pago al cuidador seguirá su curso normal y no podrás volver a reclamar sobre esta reserva.'}
-        confirmLabel={claimAction?.action === 'accept' ? 'Sí, aceptar' : 'Retirar reclamo'}
+        tone={claimAction?.action === 'withdraw' ? 'danger' : 'primary'}
+        title={claimCopy?.title}
+        description={claimCopy?.description}
+        confirmLabel={claimCopy?.confirm}
       />
 
       {/* Reporte */}

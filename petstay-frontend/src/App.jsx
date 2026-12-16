@@ -29,6 +29,7 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCaregivers from './pages/admin/AdminCaregivers'
 import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
+import AdminClaims from './pages/admin/AdminClaims'
 
 const MEMBER_ROLES = ['OWNER', 'CAREGIVER']
 
@@ -76,6 +77,7 @@ function App() {
             <Route path="/admin/caregivers" element={<ProtectedRoute roles={['ADMIN']}><AdminCaregivers /></ProtectedRoute>} />
             <Route path="/admin/users" element={<ProtectedRoute roles={['ADMIN']}><AdminUsers /></ProtectedRoute>} />
             <Route path="/admin/reports" element={<ProtectedRoute roles={['ADMIN']}><AdminReports /></ProtectedRoute>} />
+            <Route path="/admin/claims" element={<ProtectedRoute roles={['ADMIN']}><AdminClaims /></ProtectedRoute>} />
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />

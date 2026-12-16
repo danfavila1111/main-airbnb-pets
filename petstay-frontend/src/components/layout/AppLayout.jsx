@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle, LayoutDashboard, ShieldCheck, Users, Flag, Heart, Wallet } from 'lucide-react'
+import { Home, CalendarDays, PawPrint, Sparkles, Search, Settings, LogOut, Menu, X, MessageCircle, LayoutDashboard, ShieldCheck, Users, Flag, Heart, Wallet, Scale } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../context/SocketContext'
 import { ROLE_LABEL, homeFor } from '../../constants'
@@ -13,6 +13,7 @@ const ADMIN_NAV = [
   { label: 'Resumen', icon: LayoutDashboard, to: '/admin' },
   { label: 'Revisión de cuidadores', icon: ShieldCheck, to: '/admin/caregivers' },
   { label: 'Reportes', icon: Flag, to: '/admin/reports' },
+  { label: 'Reclamos', icon: Scale, to: '/admin/claims' },
   { label: 'Usuarios', icon: Users, to: '/admin/users' },
   { label: 'Buscar cuidadores', icon: Search, to: '/caregivers' },
 ]

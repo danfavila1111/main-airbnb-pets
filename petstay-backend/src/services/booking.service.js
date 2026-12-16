@@ -33,7 +33,8 @@ const isPaid = (booking) => booking.payment?.status === 'APPROVED'
 // Reclamo del dueño (services/claim.service.js): lo que ven los dos participantes
 const claimSelect = {
   id: true, bookingId: true, ownerId: true, caregiverId: true, reason: true, description: true, requestedAmount: true, status: true,
-  negotiationEndsAt: true, escalationEndsAt: true, refundAmount: true, resolvedAt: true, createdAt: true
+  negotiationEndsAt: true, escalationEndsAt: true, refundAmount: true, resolvedAt: true, createdAt: true,
+  escalatedAt: true, ownerPercent: true, resolution: true
 }
 
 // Hasta cuándo puede reclamar el dueño (null = ya no puede): reserva finalizada y pagada, sin reclamo,

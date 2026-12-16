@@ -7,8 +7,11 @@ const { PLATFORM_FEE_PERCENT, claimDeadline, claimSelect } = require('./booking.
 // - Lo ven los dos (a diferencia de los reportes), congela la ganancia y reabre el chat (message.service.js).
 // - NEGOTIATION_HOURS para arreglarse: el dueño lo retira (WITHDRAWN, sin reembolso) o el cuidador acepta
 //   el reembolso pedido (ACCEPTED, se ejecuta en el acto con refundToOwner).
-// - Si no se arreglan, el dueño lo escala a PetStay; si no lo hace antes de escalationEndsAt
-//   (+ESCALATION_HOURS), se cierra solo a favor del cuidador (EXPIRED: expireClaims, cada hora).
+// - Si no se arreglan, pasadas las 72 h el dueño lo escala a PetStay (escalateClaim, con al menos una foto
+//   suya en el chat como prueba); si no lo hace antes de escalationEndsAt (+ESCALATION_HOURS), se cierra
+//   solo a favor del cuidador (EXPIRED: expireClaims, cada hora).
+// - Escalado (ESCALATED), el admin ve el chat (solo en estos casos: getClaimForAdmin) y decide qué % de lo
+//   pagado vuelve al dueño (decideClaim → DECIDED). Nunca bloquea cuentas: eso va por reportes.
 const NEGOTIATION_HOURS = 72
 const ESCALATION_HOURS = 48
 const HOUR_MS = 60 * 60 * 1000
@@ -98,7 +101,82 @@ const expireClaims = async () => {
   return closed
 }
 
+// El dueño lleva el caso a PetStay: solo pasado el plazo para arreglarse y con al menos una foto suya en el chat
+const escalateClaim = (ownerId, claimId) => prisma.$transaction(async (tx) => {
+  const claim = await lockedClaim(tx, claimId, ownerId, 'OWNER')
+  if (claim.status !== 'OPEN') throw withStatus(claim.status === 'ESCALATED' ? 'El reclamo ya está en manos de PetStay' : 'Este reclamo ya está cerrado', 400)
+  const now = new Date()
+  if (now < claim.negotiationEndsAt) throw withStatus('Primero tienen 72 horas para intentar arreglarlo en el chat', 400)
+  if (now >= claim.escalationEndsAt) throw withStatus('Terminó el plazo para llevar el caso a PetStay', 400)
+  const photos = await tx.message.count({ where: { bookingId: claim.bookingId, senderId: ownerId, photo: { isNot: null } } })
+  if (!photos) throw withStatus('Envía al menos una foto en el chat como prueba antes de llevar el caso a PetStay', 400)
+  return tx.claim.update({ where: { id: claim.id }, data: { status: 'ESCALATED', escalatedAt: now }, select: claimSelect })
+})
+
+// ---- Panel del administrador ----
+const person = { select: { id: true, fullName: true, email: true, avatarUrl: true } }
+const adminClaimInclude = {
+  owner: person,
+  caregiver: person,
+  decidedBy: { select: { id: true, fullName: true } },
+  booking: {
+    select: {
+      id: true, startDate: true, endDate: true, totalPrice: true, platformFee: true,
+      pet: { select: { name: true, species: true, photoUrl: true } },
+      payment: { select: { amount: true, refundedAmount: true, cardBrand: true, cardLast4: true } }
+    }
+  }
+}
+
+// status: 'escalated' (por decidir) | 'decided'. Solo los que llegaron a PetStay.
+const listClaims = ({ status = 'escalated' } = {}) => prisma.claim.findMany({
+  where: { status: status === 'decided' ? 'DECIDED' : 'ESCALATED' },
+  include: adminClaimInclude,
+  orderBy: status === 'decided' ? { resolvedAt: 'desc' } : { escalatedAt: 'asc' },
+  take: status === 'decided' ? 50 : undefined
+})
+
+// El reclamo con la conversación completa: el admin solo puede leer el chat de reclamos escalados
+const getClaimForAdmin = async (id) => {
+  const claim = await prisma.claim.findUnique({ where: { id: String(id) }, include: adminClaimInclude })
+  if (!claim || !claim.escalatedAt) throw withStatus('Reclamo no encontrado', 404)
+  const messages = await prisma.message.findMany({
+    where: { bookingId: claim.bookingId },
+    select: { id: true, content: true, senderId: true, sentAt: true, photo: { select: { id: true } } },
+    orderBy: { sentAt: 'asc' }
+  })
+  return { ...claim, messages }
+}
+
+const getClaimPhotoForAdmin = async (claimId, photoId) => {
+  const photo = await prisma.messagePhoto.findUnique({
+    where: { id: String(photoId) },
+    select: { data: true, mimeType: true, message: { select: { booking: { select: { claim: { select: { id: true, escalatedAt: true } } } } } } }
+  })
+  const claim = photo?.message.booking.claim
+  if (!claim || claim.id !== String(claimId) || !claim.escalatedAt) throw withStatus('Foto no encontrada', 404)
+  return photo
+}
+
+// ownerPercent: % de lo pagado (lo que queda sin reembolsar) que vuelve al dueño
+const decideClaim = (adminId, id, { ownerPercent, resolution }) => prisma.$transaction(async (tx) => {
+  const found = await tx.claim.findUnique({ where: { id: String(id) } })
+  if (!found) throw withStatus('Reclamo no encontrado', 404)
+  await lockBooking(tx, found.bookingId)
+  const claim = await tx.claim.findUnique({ where: { id: found.id } })
+  if (claim.status !== 'ESCALATED') throw withStatus('Este reclamo no está esperando una decisión', 400)
+  const payment = await tx.payment.findUnique({ where: { bookingId: claim.bookingId } })
+  const refund = Math.round((payment.amount - payment.refundedAmount) * ownerPercent / 100)
+  if (refund > 0) await refundToOwner(tx, claim.bookingId, refund)
+  await tx.claim.update({
+    where: { id: claim.id },
+    data: { status: 'DECIDED', refundAmount: refund, ownerPercent, resolution, decidedById: adminId, resolvedAt: new Date() }
+  })
+  return tx.claim.findUnique({ where: { id: claim.id }, include: adminClaimInclude })
+})
+
 module.exports = {
+  escalateClaim, listClaims, getClaimForAdmin, getClaimPhotoForAdmin, decideClaim,
   NEGOTIATION_HOURS, ESCALATION_HOURS, ACTIVE_CLAIM, claimSelect,
   claimDeadline, openClaim, withdrawClaim, acceptClaim, refundToOwner, expireClaims
 }

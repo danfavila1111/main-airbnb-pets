@@ -11,11 +11,12 @@ const moment = (date) => new Date(date).toLocaleString('es-CO', { day: 'numeric'
 export const refundableOf = (b) => (b.payment?.amount || 0) - (b.payment?.refundedAmount || 0)
 
 /** Estado del reclamo dentro de la tarjeta de la reserva (lo ven el dueño y el cuidador). */
-export const ClaimBox = ({ booking: b, isOwner, onWithdraw, onAccept }) => {
+export const ClaimBox = ({ booking: b, isOwner, onWithdraw, onAccept, onEscalate }) => {
   const c = b.claim
   const st = CLAIM_STATUS[c.status]
   const other = isOwner ? b.caregiver : b.owner
   const negotiating = c.status === 'OPEN' && new Date(c.negotiationEndsAt) > new Date()
+  const canEscalate = isOwner && c.status === 'OPEN' && !negotiating && new Date(c.escalationEndsAt) > new Date()
   return (
     <div className={`mt-4 rounded-xl border px-4 py-3 text-sm ${c.status === 'OPEN' ? 'border-amber-500/25 bg-amber-500/5' : 'border-line bg-tint/5'}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -35,16 +36,32 @@ export const ClaimBox = ({ booking: b, isOwner, onWithdraw, onAccept }) => {
             ? <span>Tienen hasta el {moment(c.negotiationEndsAt)} para arreglarlo en el chat. {isOwner
                 ? `Si llegan a un acuerdo, retira el reclamo; ${other?.fullName?.split(' ')[0]} también puede aceptar tu reembolso.`
                 : 'Mientras tanto tu ganancia de esta reserva está congelada.'}</span>
-            : <span>Terminó el plazo para arreglarlo entre ustedes. {isOwner ? 'Si no llegaron a un acuerdo, pronto podrás llevar el caso a PetStay' : 'El dueño puede llevar el caso a PetStay'}; si no lo hace antes del {moment(c.escalationEndsAt)}, se cierra sin reembolso.</span>}
+            : <span>Terminó el plazo para arreglarlo entre ustedes. {isOwner ? 'Si no llegaron a un acuerdo, lleva el caso a PetStay (necesitas haber enviado al menos una foto en el chat como prueba)' : 'El dueño puede llevar el caso a PetStay'}; si no {isOwner ? 'lo haces' : 'lo hace'} antes del {moment(c.escalationEndsAt)}, se cierra sin reembolso.</span>}
         </p>
+      )}
+      {c.status === 'ESCALATED' && (
+        <p className="mt-3 text-xs text-sky-300">
+          El equipo de PetStay está revisando la conversación y las fotos. {isOwner ? 'Te avisaremos la decisión por correo.' : 'Puedes explicar tu versión y enviar fotos en el chat; tu ganancia sigue congelada hasta la decisión.'}
+        </p>
+      )}
+      {c.status === 'DECIDED' && (
+        <div className="mt-3 rounded-lg bg-tint/5 px-3 py-2 text-xs text-soft">
+          <p className="font-semibold text-fg">
+            {c.refundAmount > 0
+              ? `PetStay decidió devolver ${formatCOP(c.refundAmount)} al dueño (${c.ownerPercent} % de lo pagado).`
+              : 'PetStay decidió que el pago se queda con el cuidador.'}
+          </p>
+          {c.resolution && <p className="mt-1 whitespace-pre-wrap">"{c.resolution}"</p>}
+        </div>
       )}
       {c.status === 'ACCEPTED' && <p className="mt-2 text-xs text-emerald-300">{isOwner ? `Te devolvimos ${formatCOP(c.refundAmount)} a tu tarjeta.` : `Aceptaste devolver ${formatCOP(c.refundAmount)}; tu ganancia se ajustó.`}</p>}
       {c.status === 'WITHDRAWN' && <p className="mt-2 text-xs text-muted">{isOwner ? 'Retiraste el reclamo.' : 'El dueño retiró el reclamo.'} El pago siguió su curso normal.</p>}
       {c.status === 'EXPIRED' && <p className="mt-2 text-xs text-muted">Se cerró sin reembolso porque no se llevó a PetStay a tiempo.</p>}
 
-      {c.status === 'OPEN' && (
+      {['OPEN', 'ESCALATED'].includes(c.status) && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button to={`/messages/${b.id}`} size="sm" variant="secondary" leftIcon={MessageCircle}>Ir al chat</Button>
+          {canEscalate && <Button size="sm" leftIcon={Scale} onClick={() => onEscalate(b)}>Llevar a PetStay</Button>}
           {isOwner && <Button size="sm" variant="ghost" onClick={() => onWithdraw(b)}>Retirar reclamo</Button>}
           {!isOwner && negotiating && <Button size="sm" variant="outline" onClick={() => onAccept(b)}>Aceptar reembolso de {formatCOP(c.requestedAmount)}</Button>}
         </div>

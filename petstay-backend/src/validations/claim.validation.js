@@ -15,4 +15,14 @@ const openClaimSchema = z.object({
     .positive('Indica cuánto pides de reembolso')
 })
 
-module.exports = { CLAIM_REASONS, openClaimSchema }
+// Decisión del admin sobre un reclamo escalado: qué % de lo pagado vuelve al dueño
+const decideClaimSchema = z.object({
+  ownerPercent: z.number({ error: 'Indica cuánto se le devuelve al dueño' })
+    .int('El porcentaje debe ser un número entero')
+    .min(0, 'El porcentaje va de 0 a 100').max(100, 'El porcentaje va de 0 a 100'),
+  resolution: z.string({ error: 'Explica la decisión' }).trim()
+    .min(20, 'Explica la decisión en al menos 20 caracteres (la reciben el dueño y el cuidador)')
+    .max(1000, 'La explicación no puede superar 1000 caracteres')
+})
+
+module.exports = { CLAIM_REASONS, openClaimSchema, decideClaimSchema }

@@ -203,6 +203,43 @@ const BOOKING_EMAILS = {
     ],
     action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
   }),
+  claimEscalated: (b) => ({
+    to: 'caregiver',
+    subject: `El reclamo sobre la reserva de ${b.pet.name} pasó a PetStay`,
+    title: 'PetStay revisará el reclamo',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, ${b.owner.fullName} llevó a PetStay el reclamo sobre la reserva de ${b.pet.name} porque no llegaron a un acuerdo.`,
+      'El equipo revisará la conversación de la reserva y las fotos que enviaron. El chat sigue abierto: si quieres, explica ahí tu versión y envía tus propias fotos.',
+      'Tu ganancia de esta reserva sigue congelada hasta que decidamos.'
+    ],
+    action: { label: 'Ir al chat', url: `${frontendUrl()}/messages/${b.id}` }
+  }),
+  claimDecidedOwner: (b) => ({
+    to: 'owner',
+    subject: `PetStay decidió tu reclamo sobre la reserva de ${b.pet.name}`,
+    title: 'Decidimos tu reclamo',
+    paragraphs: [
+      `Hola ${firstName(b.owner.fullName)}, revisamos el reclamo sobre la reserva de ${b.pet.name}.`,
+      b.claim.refundAmount > 0
+        ? `Te devolvemos ${formatCOP(b.claim.refundAmount)} (${b.claim.ownerPercent} % de lo pagado) a la tarjeta con la que pagaste (en la pasarela de prueba no hay movimientos reales).`
+        : 'Decidimos que el pago se queda con el cuidador, sin reembolso.',
+      `Nuestra explicación: "${b.claim.resolution}"`
+    ],
+    action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
+  }),
+  claimDecidedCaregiver: (b) => ({
+    to: 'caregiver',
+    subject: `PetStay decidió el reclamo sobre la reserva de ${b.pet.name}`,
+    title: 'Decidimos el reclamo',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, revisamos el reclamo de ${b.owner.fullName} sobre la reserva de ${b.pet.name}.`,
+      b.claim.refundAmount > 0
+        ? `Le devolvemos ${formatCOP(b.claim.refundAmount)} al dueño (${b.claim.ownerPercent} % de lo pagado); tu ganancia se ajustó en la misma proporción.`
+        : 'Decidimos a tu favor: recibes tu ganancia completa.',
+      `Nuestra explicación: "${b.claim.resolution}"`
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
+  }),
   claimExpiredOwner: (b) => ({
     to: 'owner',
     subject: `Se cerró tu reclamo sobre la reserva de ${b.pet.name}`,
@@ -240,6 +277,7 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
 // event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed | autoCompleted
 // | notStartedReminder | notStartedRefundCaregiver | notStartedRefundOwner
 // | claimOpened | claimAccepted | claimWithdrawn | claimExpiredOwner | claimExpiredCaregiver
+// | claimEscalated | claimDecidedOwner | claimDecidedCaregiver
 const notifyBooking = (event, bookingId, extra) => {
   sendBookingEmail(event, bookingId, extra)
     .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))
@@ -354,6 +392,28 @@ const loadReport = (id) => prisma.report.findUnique({
 })
 
 // A los administradores: un dueño reportó a un cuidador
+// Un dueño llevó un reclamo a PetStay: aviso a los admins (correo + campana)
+const notifyAdminsClaimEscalated = (bookingId) => {
+  (async () => {
+    const [b, admins] = await Promise.all([
+      loadBooking(bookingId),
+      prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, email: true, fullName: true, isVerified: true } })
+    ])
+    if (!b?.claim) return
+    for (const admin of admins) {
+      await sendAdminNotice(admin, 'admin.claim', {
+        subject: `Reclamo por decidir: ${b.owner.fullName} y ${b.caregiver.fullName}`,
+        title: 'Un reclamo llegó a PetStay',
+        paragraphs: [
+          `Hola ${firstName(admin.fullName)}, ${b.owner.fullName} llevó a PetStay su reclamo sobre la reserva de ${b.pet.name} con ${b.caregiver.fullName} ${dates(b)}: pide ${formatCOP(b.claim.requestedAmount)} de reembolso.`,
+          'Revisa la conversación y las fotos de la reserva y decide cómo se reparte el pago.'
+        ],
+        action: { label: 'Revisar reclamos', url: `${frontendUrl()}/admin/claims` }
+      })
+    }
+  })().catch(err => console.error('[aviso reclamo escalado] no se pudo enviar:', err.message))
+}
+
 const notifyAdminsNewReport = (reportId) => {
   (async () => {
     const [report, admins] = await Promise.all([
@@ -451,4 +511,4 @@ const notifyWallet = (userId, event, extra) => {
   })().catch(err => console.error(`[aviso billetera ${event}] no se pudo enviar:`, err.message))
 }
 
-module.exports = { notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved, notifyWallet }
+module.exports = { notifyAdminsClaimEscalated, notifyBooking, notifyCaregiverReview, notifyAdminsNewApplication, notifyAdminsNewReport, notifyReportResolved, notifyWallet }

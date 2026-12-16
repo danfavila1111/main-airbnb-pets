@@ -27,7 +27,7 @@ const notFound = (message) => {
 }
 
 const getStats = async () => {
-  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, suspended, openReports, bookingsByStatus, paid, refunded, fees] = await Promise.all([
+  const [usersByRole, inactiveUsers, drafts, pending, approved, rejected, suspended, openReports, bookingsByStatus, paid, refunded, fees, escalatedClaims] = await Promise.all([
     prisma.user.groupBy({ by: ['role'], _count: true }),
     prisma.user.count({ where: { isActive: false } }),
     prisma.caregiverProfile.count({ where: caregiverWhere.draft }),
@@ -41,7 +41,8 @@ const getStats = async () => {
     // Reembolsos completos (anulados) y parciales (reclamos)
     prisma.payment.aggregate({ where: { refundedAmount: { gt: 0 } }, _sum: { refundedAmount: true }, _count: true }),
     // Comisión de la plataforma: reservas con pago aprobado (las reembolsadas no cuentan)
-    prisma.booking.aggregate({ where: { payment: { status: 'APPROVED' } }, _sum: { platformFee: true } })
+    prisma.booking.aggregate({ where: { payment: { status: 'APPROVED' } }, _sum: { platformFee: true } }),
+    prisma.claim.count({ where: { status: 'ESCALATED' } }),
   ])
 
   const byRole = Object.fromEntries(usersByRole.map(r => [r.role, r._count]))
@@ -51,6 +52,7 @@ const getStats = async () => {
     users: { owners: byRole.OWNER || 0, caregivers: byRole.CAREGIVER || 0, admins: byRole.ADMIN || 0, inactive: inactiveUsers },
     caregivers: { drafts, pending, approved, rejected, suspended },
     reports: { open: openReports },
+    claims: { escalated: escalatedClaims },
     bookings: {
       PENDING: byStatus.PENDING || 0,
       CONFIRMED: byStatus.CONFIRMED || 0,

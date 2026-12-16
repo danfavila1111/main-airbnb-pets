@@ -25,3 +25,12 @@ export const getAdminReports = (status, reportedId) =>
 export const resolveReport = (id, outcome, resolution) => api.patch(`/admin/reports/${id}/resolve`, { outcome, resolution }).then(r => r.data)
 export const getAdminUsers = (params) => api.get('/admin/users', { params }).then(r => r.data)
 export const setUserActive = (id, isActive) => api.patch(`/admin/users/${id}/status`, { isActive }).then(r => r.data)
+
+// Reclamos escalados. status: 'escalated' | 'decided'
+export const getAdminClaims = (status) => api.get('/admin/claims', { params: { status } }).then(r => r.data)
+// Con la conversación de la reserva (solo se puede leer en reclamos escalados)
+export const getAdminClaim = (id) => api.get(`/admin/claims/${id}`).then(r => r.data)
+export const fetchAdminClaimPhoto = (claimId, photoId) =>
+  api.get(`/admin/claims/${claimId}/photos/${photoId}`, { responseType: 'blob' }).then(r => r.data)
+// ownerPercent: % de lo pagado que vuelve al dueño (0 = todo al cuidador)
+export const decideClaim = (id, ownerPercent, resolution) => api.patch(`/admin/claims/${id}/decide`, { ownerPercent, resolution }).then(r => r.data)
