@@ -201,6 +201,18 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
 
   useLayoutEffect(() => { if (!loading) scrollToBottom() }, [loading, scrollToBottom])
 
+  // Al (re)conectarse el socket pudieron perderse mensajes o avisos de lectura: recargar en silencio
+  // (se conservan los que aún se están enviando)
+  const wasConnected = useRef(connected)
+  useEffect(() => {
+    const reconnected = connected && !wasConnected.current
+    wasConnected.current = connected
+    if (!reconnected || loading) return
+    getMessages(bookingId)
+      .then(data => { setMessages(ms => [...data, ...ms.filter(m => m.pending)]); markRead() })
+      .catch(() => {})
+  }, [connected]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Marcar como leído al volver a la pestaña
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && markRead()
