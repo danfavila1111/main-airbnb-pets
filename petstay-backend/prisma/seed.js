@@ -173,9 +173,23 @@ const main = async () => {
   const seedBookings = { ownerId: { in: ownerIds } }
 
   if (reset) {
+    const seedEmails = [...OWNERS, ...CAREGIVERS, ADMIN].map(u => u.email)
+    // Cuentas @prueba.com creadas al probar (no son del seed): se borran con todo lo suyo, para que
+    // sus reservas no ocupen el cupo de los cuidadores de prueba. Otros dominios no se tocan.
+    const extraIds = (await prisma.user.findMany({
+      where: { email: { endsWith: '@prueba.com', notIn: seedEmails } },
+      select: { id: true },
+    })).map(u => u.id)
+    if (extraIds.length) {
+      await deleteBookings({ OR: [{ ownerId: { in: extraIds } }, { caregiverId: { in: extraIds } }] })
+      await prisma.caregiverProfile.deleteMany({ where: { userId: { in: extraIds } } })
+      await prisma.pet.deleteMany({ where: { ownerId: { in: extraIds } } })
+      await prisma.refreshToken.deleteMany({ where: { userId: { in: extraIds } } })
+      await prisma.user.deleteMany({ where: { id: { in: extraIds } } })
+      console.log(`Cuentas de prueba adicionales eliminadas: ${extraIds.length}`)
+    }
     console.log(`Reservas de prueba eliminadas: ${await deleteBookings(seedBookings)}`)
     // Fotos de perfil subidas durante las pruebas
-    const seedEmails = [...OWNERS, ...CAREGIVERS, ADMIN].map(u => u.email)
     const seedUsers = { email: { in: seedEmails } }
     const ids = (await prisma.user.findMany({ where: seedUsers, select: { id: true } })).map(u => u.id)
     await prisma.userAvatar.deleteMany({ where: { userId: { in: ids } } })

@@ -46,7 +46,7 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 - Por cada etapa: verificar (build y prueba real), luego commit + push, estilo `feat:`/`fix:` sin tildes. Si es necesario, usar un ámbito: `feat(frontend): ...`, `fix(backend): ...`.
 - Condicionar el commit al código de salida del build (no a un `grep` de su salida). En Git Bash un `cd` puede no aplicarse: usar rutas absolutas o `git -C`.
 - Sin force push: corregir con commits nuevos.
-- Limpiar los datos de prueba (`npm run seed -- --reset`).
+- Limpiar los datos de prueba (`npm run seed -- --reset`: recrea las reservas del seed y borra las cuentas `@prueba.com` que no son del seed, con sus reservas, mascotas y perfiles; las de otros dominios no se tocan).
 - Actualizar este archivo si una etapa cambia algo de lo que dice.
 
 ## Chatbot
