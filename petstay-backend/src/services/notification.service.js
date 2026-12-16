@@ -108,15 +108,30 @@ const BOOKING_EMAILS = {
     ],
     action: { label: 'Abrir mensajes', url: `${frontendUrl()}/messages/${b.id}` }
   }),
-  completed: (b) => ({
+  // extra.auto: la cerró el sistema porque el cuidador no la finalizó
+  completed: (b, { auto } = {}) => ({
     to: 'owner',
     subject: `¿Cómo le fue a ${b.pet.name} con ${firstName(b.caregiver.fullName)}?`,
     title: 'El cuidado terminó',
     paragraphs: [
-      `${b.caregiver.fullName} marcó como entregado a ${b.pet.name}. ¡Esperamos que todo haya salido bien!`,
+      auto
+        ? `La estadía de ${b.pet.name} con ${b.caregiver.fullName} terminó el ${formatDay(b.endDate)} y la dimos por finalizada. Si algo salió mal, repórtalo desde Mis reservas.`
+        : `${b.caregiver.fullName} marcó como entregado a ${b.pet.name}. ¡Esperamos que todo haya salido bien!`,
       'Tu reseña ayuda a otros dueños a elegir cuidador. Solo toma un minuto.'
     ],
     action: { label: 'Calificar al cuidador', url: `${frontendUrl()}/my-bookings?status=COMPLETED` }
+  }),
+  // Al cuidador: el sistema finalizó la reserva por él. extra.availableAt: cuándo se libera su ganancia
+  autoCompleted: (b, { availableAt } = {}) => ({
+    to: 'caregiver',
+    subject: `Finalizamos la reserva de ${b.pet.name}`,
+    title: 'Tu reserva se finalizó automáticamente',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, la entrega de ${b.pet.name} era el ${formatDay(b.endDate)} y no marcaste "Finalizar cuidado", así que la finalizamos por ti.`,
+      `Tu ganancia de ${formatCOP(b.totalPrice - b.platformFee)} quedará disponible para retirar el ${new Date(availableAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'America/Bogota' })}.`,
+      'La próxima vez, finalízala al entregar la mascota: así tu dinero empieza a liberarse antes.'
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
   })
 }
 
@@ -132,7 +147,7 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
   await sendEmail({ to: recipient.email, ...mail })
 }
 
-// event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed
+// event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed | autoCompleted
 const notifyBooking = (event, bookingId, extra) => {
   sendBookingEmail(event, bookingId, extra)
     .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))

@@ -10,7 +10,7 @@ import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyStat
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
 import { createReport } from '../services/reports.service'
-import { BOOKING_STATUS, REPORT_STATUS, REPORT_WINDOW_DAYS, reportReasonsFor } from '../constants'
+import { AUTO_COMPLETE_DAYS, BOOKING_STATUS, REPORT_STATUS, REPORT_WINDOW_DAYS, reportReasonsFor } from '../constants'
 import { formatCOP, formatDate, getErrorMessage, getFieldErrors, locationLabel, nightsBetween, plural } from '../utils/format'
 
 const TABS = [
@@ -174,6 +174,19 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
       <PaymentInfo booking={b} isOwner={isOwner} />
 
       <Lifecycle status={b.status} />
+
+      {b.status === 'ACTIVE' && !isOwner && new Date(b.endDate) <= new Date() && (
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-200">
+          <Clock className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span>La entrega era el {formatDate(b.endDate, { day: 'numeric', month: 'long' })}. Pulsa "Finalizar cuidado" cuando entregues a {b.pet?.name}; si no, se finalizará sola el {formatDate(new Date(new Date(b.endDate).getTime() + AUTO_COMPLETE_DAYS * 86400000), { day: 'numeric', month: 'long' })}.</span>
+        </p>
+      )}
+
+      {b.status === 'COMPLETED' && b.autoCompleted && (
+        <p className="mt-4 flex items-center gap-2 rounded-xl border border-line bg-tint/5 px-3 py-2 text-sm text-muted">
+          <Clock className="h-4 w-4 flex-shrink-0" /> Finalizada automáticamente: {isOwner ? 'el cuidador no la cerró' : 'no la cerraste'} {plural(AUTO_COMPLETE_DAYS, 'día', 'días')} después de la entrega.
+        </p>
+      )}
 
       {b.status === 'ACTIVE' && isOwner && (
         <p className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-sm text-emerald-300">

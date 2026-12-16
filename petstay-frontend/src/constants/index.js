@@ -129,6 +129,8 @@ export const LOCALITIES_SORTED = [...LOCALITIES].sort((a, b) => a.localeCompare(
 export const PRICE_LIMITS = { min: 10000, max: 1000000 }
 export const MAX_NIGHTS = 60
 export const PLATFORM_FEE_PERCENT = 0.15
+// Una reserva en curso se finaliza sola estos días después de la entrega (AUTO_COMPLETE_DAYS en booking.service.js)
+export const AUTO_COMPLETE_DAYS = 2
 
 // Billetera del cuidador. Bancos duplicados de validations/wallet.validation.js (backend): cambiar los dos.
 export const PAYOUT_BANKS = {

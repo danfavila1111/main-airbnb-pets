@@ -121,6 +121,8 @@ model Booking {
   cancellationReason String?       @map("cancellation_reason")
   // Cuándo el cuidador la finalizó: desde ahí corre la espera para liberar su ganancia
   completedAt        DateTime?     @map("completed_at")
+  // true = la cerró el sistema AUTO_COMPLETE_DAYS días después de la entrega (el cuidador no la finalizó)
+  autoCompleted      Boolean       @default(false) @map("auto_completed")
   createdAt          DateTime      @default(now()) @map("created_at")
 
   owner     User             @relation("OwnerBookings", fields: [ownerId], references: [id])

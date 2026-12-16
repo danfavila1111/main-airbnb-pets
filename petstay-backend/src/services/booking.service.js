@@ -254,6 +254,37 @@ const completeBooking = async (bookingId, caregiverId) => {
   })
 }
 
+// Cierre automático: una reserva en curso cuyo cuidador no pulsó "Finalizar cuidado" se finaliza sola
+// AUTO_COMPLETE_DAYS días después de la fecha de entrega, para que su ganancia nazca (wallet.service.js)
+// y el dueño pueda dejar su reseña. Queda autoCompleted = true. Devuelve las reservas cerradas.
+// Lo llama services/bookingAutoComplete.service.js (al arrancar y cada hora), que además avisa.
+const AUTO_COMPLETE_DAYS = 2
+const autoCompleteOverdue = async () => {
+  const due = await prisma.booking.findMany({
+    where: { status: 'ACTIVE', endDate: { lte: new Date(Date.now() - AUTO_COMPLETE_DAYS * DAY_MS) } },
+    select: { id: true }
+  })
+  const closed = []
+  for (const { id } of due) {
+    const booking = await prisma.$transaction(async (tx) => {
+      await lockBooking(tx, id)
+      const current = await tx.booking.findUnique({ where: { id }, include: { payment: true } })
+      // Pudo finalizarla el cuidador mientras tanto
+      if (current.status !== 'ACTIVE' || !isPaid(current)) return null
+      const completedAt = new Date()
+      const updated = await tx.booking.update({
+        where: { id },
+        data: { status: 'COMPLETED', completedAt, autoCompleted: true },
+        include: bookingInclude
+      })
+      await createEarning(tx, updated, completedAt)
+      return updated
+    })
+    if (booking) closed.push(booking)
+  }
+  return closed
+}
+
 // Cancela dentro de una transacción una reserva pendiente o confirmada (ya bloqueada y leída con su pago).
 // Si estaba pagada, el pago se anula (reembolso simulado).
 const cancelLockedBooking = async (tx, booking, reason) => {
@@ -378,5 +409,7 @@ module.exports = {
   completeBooking,
   cancelBooking,
   cancelCaregiverBookings,
-  payBooking
+  payBooking,
+  autoCompleteOverdue,
+  AUTO_COMPLETE_DAYS
 }

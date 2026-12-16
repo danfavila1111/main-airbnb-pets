@@ -6,6 +6,7 @@ const app = require('./app')
 const { setupSocket } = require('./socket')
 const { scheduleDocumentPurge } = require('./services/documentRetention.service')
 const { schedulePayoutProcessing } = require('./services/wallet.service')
+const { scheduleAutoComplete } = require('./services/bookingAutoComplete.service')
 
 const httpServer = createServer(app)
 // Chat en tiempo real (ver src/socket.js)
@@ -19,4 +20,6 @@ httpServer.listen(PORT, () => {
   scheduleDocumentPurge()
   // Termina los retiros que quedaron en proceso (la transferencia simulada tarda unos segundos)
   schedulePayoutProcessing()
+  // Finaliza las reservas en curso que el cuidador olvidó cerrar
+  scheduleAutoComplete()
 })
