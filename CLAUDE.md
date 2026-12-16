@@ -61,3 +61,4 @@ Dueños de mascotas ↔ cuidadores. Solo local y **solo Bogotá** (ubicación po
 
 ## Pendiente
 Las etapas pedidas están completas. Descartado por el usuario: aviso por correo de mensajes sin leer.
+- Pasarela de pagos real (aplazada por el usuario): primero en modo de prueba (sandbox) con la pasarela que elija (comparar Wompi, ePayco y Mercado Pago: requisitos, comisiones, pagos a terceros o pagos divididos); el usuario crea la cuenta y pasa las llaves de prueba al `.env`. Para producción hace falta cuenta bancaria (persona natural o S.A.S., que lo decida con un contador). Reemplazaría la pasarela simulada de `payBooking` y `processPayout`.
