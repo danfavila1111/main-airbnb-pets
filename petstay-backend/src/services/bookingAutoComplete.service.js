@@ -1,5 +1,6 @@
 const prisma = require('../config/db')
 const { autoCompleteOverdue, refundNotStarted, dueStartReminders, AUTO_COMPLETE_DAYS } = require('./booking.service')
+const { expireClaims } = require('./claim.service')
 const { notifyBooking } = require('./notification.service')
 const { emitToParticipants } = require('../socket')
 
@@ -7,6 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 // Plazos de las reservas (booking.service.js), con avisos por correo + campana y actualización por socket:
 // - en curso sin finalizar → se finalizan solas (autoCompleteOverdue)
+// - reclamos abiertos que vencieron sin escalarse → se cierran (expireClaims)
 // - pagadas sin iniciar → recordatorio al cuidador (dueStartReminders) y luego reembolso al dueño (refundNotStarted)
 // Devuelve cuántas reservas finalizó.
 const runAutoComplete = async () => {
@@ -17,6 +19,13 @@ const runAutoComplete = async () => {
     emitToParticipants(booking, 'booking_updated', { id: booking.id, status: booking.status })
     notifyBooking('notStartedRefundOwner', booking.id)
     notifyBooking('notStartedRefundCaregiver', booking.id)
+  }
+
+  // Reclamos que nadie llevó a PetStay a tiempo: se cierran a favor del cuidador (claim.service.js)
+  for (const claim of await expireClaims()) {
+    emitToParticipants(claim, 'booking_updated', { id: claim.bookingId, claim: claim.status })
+    notifyBooking('claimExpiredOwner', claim.bookingId)
+    notifyBooking('claimExpiredCaregiver', claim.bookingId)
   }
 
   const closed = await autoCompleteOverdue()

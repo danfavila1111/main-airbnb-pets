@@ -117,8 +117,8 @@ const Earnings = () => {
               <CardHeader title="¿Cómo funciona?" action={<Info className="h-5 w-5 text-muted" />} />
               <ol className="space-y-2.5 text-sm text-soft">
                 <li><span className="font-semibold text-fg">1.</span> El dueño paga al confirmar la reserva y PetStay guarda el dinero hasta que termina el cuidado.</li>
-                <li><span className="font-semibold text-fg">2.</span> Cuando marcas "Finalizar cuidado", tu ganancia (el total menos la comisión del 15&nbsp;%) queda en espera {plural(rules.holdDays, 'día', 'días')}, por si el dueño reporta un problema.</li>
-                <li><span className="font-semibold text-fg">3.</span> Pasado ese plazo queda disponible. Si el dueño hizo un reporte, se libera cuando el equipo de PetStay lo resuelva.</li>
+                <li><span className="font-semibold text-fg">2.</span> Cuando marcas "Finalizar cuidado", tu ganancia (el total menos la comisión del 15&nbsp;%) queda en espera {plural(rules.holdDays, 'día', 'días')}: en ese tiempo el dueño puede abrir un reclamo si algo no salió bien.</li>
+                <li><span className="font-semibold text-fg">3.</span> Pasado ese plazo queda disponible. Si hay un reclamo o un reporte del dueño, se libera cuando se resuelva; si aceptas un reembolso, tu ganancia baja en esa proporción.</li>
                 <li><span className="font-semibold text-fg">4.</span> Retiras desde {formatCOP(rules.minPayout)} con tu contraseña y un código que llega a tu correo. La transferencia se hace sola.</li>
               </ol>
             </Card>
@@ -164,10 +164,11 @@ const Earnings = () => {
                       <p className="truncate font-medium text-fg">{e.booking.pet.name} · {e.booking.owner.fullName}</p>
                       <p className="text-xs text-muted">
                         {formatDate(e.booking.startDate, { day: 'numeric', month: 'short' })} → {formatDate(e.booking.endDate, { day: 'numeric', month: 'short', year: 'numeric' })}
-                        {' · '}Total {formatCOP(e.booking.totalPrice)} − comisión {formatCOP(e.booking.platformFee)}
+                        {' · '}Total {formatCOP(e.booking.totalPrice)}{e.booking.payment?.refundedAmount > 0 && ` − reembolso al dueño ${formatCOP(e.booking.payment.refundedAmount)}`} − comisión {formatCOP(e.booking.platformFee)}
                       </p>
                       {e.state === 'pending' && <p className="mt-0.5 text-xs text-amber-300">Disponible desde el {dateTime(e.availableAt)}</p>}
                       {e.state === 'held' && <p className="mt-0.5 text-xs text-red-400">El dueño reportó un problema en esta reserva. Se libera cuando lo resolvamos.</p>}
+                      {e.state === 'claim' && <p className="mt-0.5 text-xs text-red-400">El dueño abrió un reclamo sobre esta reserva. Se libera cuando se resuelva (míralo en Solicitudes).</p>}
                     </div>
                     <div className="text-right">
                       <p className="font-semibold text-fg">{formatCOP(e.amount)}</p>

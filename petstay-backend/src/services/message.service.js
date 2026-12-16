@@ -1,7 +1,11 @@
 const prisma = require('../config/db')
 
-// El chat está abierto mientras la reserva esté en curso; después queda de solo lectura
+// El chat está abierto mientras la reserva esté en curso; después queda de solo lectura,
+// salvo que haya un reclamo activo (claim.service.js): se reabre para que se arreglen y anexen pruebas
 const CHAT_OPEN_STATUSES = ['PENDING', 'CONFIRMED', 'ACTIVE']
+const isChatOpen = (booking) =>
+  CHAT_OPEN_STATUSES.includes(booking.status) || ['OPEN', 'ESCALATED'].includes(booking.claim?.status)
+const CLOSED_CHAT = 'Esta conversación está cerrada porque la reserva finalizó o fue cancelada'
 const MAX_MESSAGE_LENGTH = 1000
 
 // photo: { id } si el mensaje trae foto (la imagen se pide aparte: GET /api/messages/photos/:id)
@@ -15,7 +19,7 @@ const isParticipant = (booking, userId) =>
 
 // Devuelve la reserva si el usuario participa en ella
 const getParticipantBooking = async (bookingId, userId) => {
-  const booking = await prisma.booking.findUnique({ where: { id: String(bookingId) } })
+  const booking = await prisma.booking.findUnique({ where: { id: String(bookingId) }, include: { claim: { select: { status: true } } } })
   if (!booking || !isParticipant(booking, userId)) {
     const error = new Error('Conversación no encontrada')
     error.status = 404
@@ -31,7 +35,8 @@ const listConversations = async (userId) => {
       pet: { select: { name: true, species: true, photoUrl: true } },
       owner: { select: { id: true, fullName: true, avatarUrl: true } },
       caregiver: { select: { id: true, fullName: true, avatarUrl: true } },
-      messages: { orderBy: { sentAt: 'desc' }, take: 1, include: messageInclude }
+      messages: { orderBy: { sentAt: 'desc' }, take: 1, include: messageInclude },
+      claim: { select: { status: true } }
     }
   })
 
@@ -56,7 +61,8 @@ const listConversations = async (userId) => {
       otherUser: b.ownerId === userId ? b.caregiver : b.owner,
       lastMessage: b.messages[0] || null,
       unreadCount: unreadMap[b.id] || 0,
-      isOpen: CHAT_OPEN_STATUSES.includes(b.status),
+      isOpen: isChatOpen(b),
+      claimStatus: b.claim?.status || null,
       lastActivity: b.messages[0]?.sentAt || b.createdAt
     }))
     // Primero las que tienen mensajes recientes, luego por fecha de la reserva
@@ -80,9 +86,7 @@ const sendMessage = async (bookingId, userId, rawContent) => {
   }
 
   const booking = await getParticipantBooking(bookingId, userId)
-  if (!CHAT_OPEN_STATUSES.includes(booking.status)) {
-    throw new Error('Esta conversación está cerrada porque la reserva finalizó o fue cancelada')
-  }
+  if (!isChatOpen(booking)) throw new Error(CLOSED_CHAT)
 
   const message = await prisma.message.create({
     data: { bookingId: booking.id, senderId: userId, content },
@@ -95,9 +99,7 @@ const sendMessage = async (bookingId, userId, rawContent) => {
 // Mensaje con foto (cuerpo ya validado con validateImage): mismas reglas que un mensaje de texto
 const sendPhotoMessage = async (bookingId, userId, data, mimeType) => {
   const booking = await getParticipantBooking(bookingId, userId)
-  if (!CHAT_OPEN_STATUSES.includes(booking.status)) {
-    throw new Error('Esta conversación está cerrada porque la reserva finalizó o fue cancelada')
-  }
+  if (!isChatOpen(booking)) throw new Error(CLOSED_CHAT)
   const message = await prisma.message.create({
     data: { bookingId: booking.id, senderId: userId, content: '', photo: { create: { data, mimeType } } },
     include: messageInclude

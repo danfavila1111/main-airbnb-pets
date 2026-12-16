@@ -28,7 +28,7 @@ const requestCode = async (cg, amount) => {
 }
 
 describe('Billetera del cuidador', () => {
-  test('al finalizar nace la ganancia en espera; se libera a los 3 días; un reporte abierto del dueño la retiene', async () => {
+  test('al finalizar nace la ganancia en espera; se libera a los 5 días; un reporte abierto del dueño la retiene', async () => {
     const owner = await createOwner()
     const cg = await createCaregiver()
     const booking = await createBooking({ owner, caregiver: cg, from: -4, to: 0, status: 'ACTIVE', paid: true })
@@ -44,9 +44,9 @@ describe('Billetera del cuidador', () => {
     assert.equal(w.earnings[0].state, 'pending')
     const earning = await prisma.caregiverEarning.findUnique({ where: { bookingId: booking.id } })
     const hold = earning.availableAt - new Date(done.data.completedAt)
-    assert.equal(hold, 3 * DAY_MS)
+    assert.equal(hold, 5 * DAY_MS)
 
-    // Pasan los 3 días con un reporte abierto del dueño: sigue retenida
+    // Pasan los 5 días con un reporte abierto del dueño: sigue retenida
     await prisma.caregiverEarning.update({ where: { id: earning.id }, data: { availableAt: new Date(Date.now() - 1000) } })
     const report = await api('POST', '/reports', { token: owner.token, json: { bookingId: booking.id, reason: 'MISTREATMENT', description: 'La mascota volvió con una herida y el cuidador no me avisó nada.' } })
     assert.equal(report.status, 201)

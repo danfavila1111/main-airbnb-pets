@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2, ShieldAlert, AlertTriangle, Info } from 'lucide-react'
+import { CalendarDays, Check, X, Star, Phone, MapPin, Search, RefreshCw, MessageSquareQuote, Play, Flag, Clock, PawPrint, MessageCircle, CreditCard, Undo2, ShieldAlert, AlertTriangle, Info, Scale } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocketEvent } from '../context/SocketContext'
 import { useToast } from '../context/ToastContext'
 import AppLayout, { PageHeader } from '../components/layout/AppLayout'
 import PaymentModal from '../components/PaymentModal'
+import { ClaimBox, OpenClaimModal } from '../components/ClaimPanel'
+import { acceptClaim, withdrawClaim } from '../services/claims.service'
 import { Alert, Avatar, PetAvatar, Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Select, Skeleton, Textarea } from '../components/ui'
 import { cancelBooking, completeBooking, confirmBooking, getMyBookings, startBooking } from '../services/bookings.service'
 import { createReview } from '../services/caregivers.service'
@@ -103,7 +105,7 @@ const PaymentInfo = ({ booking: b, isOwner }) => {
   return null
 }
 
-const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, onReport, busy }) => {
+const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCancel, onReview, onPay, onReport, onClaim, onWithdrawClaim, onAcceptClaim, busy }) => {
   const st = BOOKING_STATUS[b.status] || BOOKING_STATUS.PENDING
   const nights = nightsBetween(b.startDate, b.endDate)
   const other = isOwner ? b.caregiver : b.owner
@@ -116,6 +118,9 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
   const canReview = isOwner && b.status === 'COMPLETED' && !b.review
   const canReport = canReportBooking(b)
   const report = b.reports?.[0]
+  const canClaim = isOwner && !!b.claimDeadline
+  // Reembolso por un reclamo sobre la reserva finalizada (una cancelada se reembolsa completa y no cuenta aquí)
+  const claimRefund = b.status === 'COMPLETED' ? (b.payment?.refundedAmount || 0) : 0
   const showContact = ['CONFIRMED', 'ACTIVE'].includes(b.status) && other?.phone
 
   return (
@@ -150,8 +155,9 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
         </div>
 
         <div className="sm:text-right">
-          <p className="text-lg font-bold text-fg">{formatCOP(isOwner ? b.totalPrice : b.totalPrice - b.platformFee)}</p>
+          <p className="text-lg font-bold text-fg">{formatCOP(isOwner ? b.totalPrice : b.totalPrice - claimRefund - b.platformFee)}</p>
           <p className="text-xs text-muted">{isOwner ? 'Total' : 'Recibes (neto)'}</p>
+          {claimRefund > 0 && <p className="text-xs text-emerald-300">{isOwner ? 'Reembolsado' : 'Reembolso al dueño'} {formatCOP(claimRefund)}</p>}
         </div>
       </div>
 
@@ -223,6 +229,15 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
         </p>
       )}
 
+      {b.claim && <ClaimBox booking={b} isOwner={isOwner} onWithdraw={onWithdrawClaim} onAccept={onAcceptClaim} />}
+
+      {canClaim && (
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-line bg-tint/5 px-3 py-2 text-sm text-muted">
+          <Scale className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span>¿Algo no salió como esperabas? Puedes abrir un reclamo hasta el {formatDate(b.claimDeadline, { day: 'numeric', month: 'long' })}; mientras tanto el pago al cuidador sigue retenido.</span>
+        </p>
+      )}
+
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
           <Button to={`/messages/${b.id}`} variant="secondary" size="sm" leftIcon={MessageCircle} className="sm:order-last sm:ml-auto">
             {['PENDING', 'CONFIRMED', 'ACTIVE'].includes(b.status) ? 'Mensajes' : 'Ver mensajes'}
@@ -260,6 +275,11 @@ const BookingCard = ({ booking: b, isOwner, onConfirm, onStart, onComplete, onCa
           {canReview && (
             <Button variant="outline" size="sm" leftIcon={Star} onClick={() => onReview(b)}>
               Calificar cuidador
+            </Button>
+          )}
+          {canClaim && (
+            <Button variant="outline" size="sm" leftIcon={Scale} onClick={() => onClaim(b)}>
+              Abrir un reclamo
             </Button>
           )}
           {canReport && (
@@ -301,6 +321,10 @@ const MyBookings = () => {
   const [payTarget, setPayTarget] = useState(null)
 
   const [reviewTarget, setReviewTarget] = useState(null)
+  const [claimTarget, setClaimTarget] = useState(null)
+  // { booking, action: 'withdraw' | 'accept' }
+  const [claimAction, setClaimAction] = useState(null)
+  const [claimBusy, setClaimBusy] = useState(false)
   const [reportTarget, setReportTarget] = useState(null)
   const [reportForm, setReportForm] = useState({ reason: '', description: '' })
   const [reportErrors, setReportErrors] = useState({})
@@ -413,6 +437,28 @@ const MyBookings = () => {
     }
   }
 
+  const handleClaimOpened = (claim) => {
+    replaceBooking({ id: claim.bookingId, claim, claimDeadline: null })
+    setClaimTarget(null)
+    toast.success('Abrimos tu reclamo. Ya puedes hablarlo con el cuidador en el chat.')
+  }
+
+  const handleClaimAction = async () => {
+    const { booking, action } = claimAction
+    setClaimBusy(true)
+    try {
+      const claim = await (action === 'accept' ? acceptClaim : withdrawClaim)(booking.claim.id)
+      replaceBooking({ id: booking.id, claim })
+      toast.success(action === 'accept' ? `Aceptaste el reembolso. Le devolveremos ${formatCOP(claim.refundAmount)} al dueño.` : 'Retiraste el reclamo.')
+      setClaimAction(null)
+      getMyBookings().then(setBookings).catch(() => {})
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'No se pudo completar la acción'))
+    } finally {
+      setClaimBusy(false)
+    }
+  }
+
   const openReview = (b) => {
     setReviewTarget(b)
     setReview({ rating: 0, comment: '' })
@@ -505,6 +551,9 @@ const MyBookings = () => {
               onCancel={openCancel}
               onReview={openReview}
               onReport={openReport}
+              onClaim={setClaimTarget}
+              onWithdrawClaim={(b) => setClaimAction({ booking: b, action: 'withdraw' })}
+              onAcceptClaim={(b) => setClaimAction({ booking: b, action: 'accept' })}
               onPay={setPayTarget}
             />
           ))}
@@ -554,6 +603,21 @@ const MyBookings = () => {
         onClose={() => setPayTarget(null)}
         onPaid={handlePaid}
         onDeclined={replaceBooking}
+      />
+
+      {/* Reclamo */}
+      <OpenClaimModal booking={claimTarget} onClose={() => setClaimTarget(null)} onOpened={handleClaimOpened} />
+      <ConfirmDialog
+        open={!!claimAction}
+        onClose={() => setClaimAction(null)}
+        onConfirm={handleClaimAction}
+        loading={claimBusy}
+        tone={claimAction?.action === 'accept' ? 'primary' : 'danger'}
+        title={claimAction?.action === 'accept' ? '¿Aceptar el reembolso?' : '¿Retirar el reclamo?'}
+        description={claimAction?.action === 'accept'
+          ? `Se le devolverán ${formatCOP(claimAction.booking.claim.requestedAmount)} al dueño y tu ganancia de esta reserva bajará en esa proporción. No se puede deshacer.`
+          : 'El pago al cuidador seguirá su curso normal y no podrás volver a reclamar sobre esta reserva.'}
+        confirmLabel={claimAction?.action === 'accept' ? 'Sí, aceptar' : 'Retirar reclamo'}
       />
 
       {/* Reporte */}

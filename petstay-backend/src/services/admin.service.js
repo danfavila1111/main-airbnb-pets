@@ -37,8 +37,9 @@ const getStats = async () => {
     prisma.caregiverProfile.count({ where: caregiverWhere.suspended }),
     prisma.report.count({ where: { status: 'OPEN' } }),
     prisma.booking.groupBy({ by: ['status'], _count: true }),
-    prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true }, _count: true }),
-    prisma.payment.aggregate({ where: { status: 'VOIDED' }, _sum: { amount: true }, _count: true }),
+    prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true, refundedAmount: true }, _count: true }),
+    // Reembolsos completos (anulados) y parciales (reclamos)
+    prisma.payment.aggregate({ where: { refundedAmount: { gt: 0 } }, _sum: { refundedAmount: true }, _count: true }),
     // Comisión de la plataforma: reservas con pago aprobado (las reembolsadas no cuentan)
     prisma.booking.aggregate({ where: { payment: { status: 'APPROVED' } }, _sum: { platformFee: true } })
   ])
@@ -59,9 +60,9 @@ const getStats = async () => {
     },
     payments: {
       approvedCount: paid._count,
-      approvedAmount: paid._sum.amount || 0,
+      approvedAmount: (paid._sum.amount || 0) - (paid._sum.refundedAmount || 0),
       refundedCount: refunded._count,
-      refundedAmount: refunded._sum.amount || 0,
+      refundedAmount: refunded._sum.refundedAmount || 0,
       platformFees: fees._sum.platformFee || 0
     },
     wallet: await getPlatformWallet()

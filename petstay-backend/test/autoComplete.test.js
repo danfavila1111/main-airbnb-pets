@@ -25,7 +25,7 @@ describe('Cierre automático de reservas', () => {
     // Su ganancia nace y espera 3 días como si la hubiera finalizado el cuidador
     const earning = await prisma.caregiverEarning.findUnique({ where: { bookingId: overdue.id } })
     assert.equal(earning.amount, 4 * 50000 * 0.85)
-    assert.equal(earning.availableAt - done.completedAt, 3 * DAY_MS)
+    assert.equal(earning.availableAt - done.completedAt, 5 * DAY_MS)
     assert.equal((await api('GET', '/wallet', { token: cg.token })).data.balance.pending, 170000)
 
     // El dueño ya puede dejar su reseña

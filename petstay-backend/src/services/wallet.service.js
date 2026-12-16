@@ -9,7 +9,8 @@ const { PAYOUT_BANKS, BANK_METHODS } = require('../validations/wallet.validation
 // 1. El dueño paga la reserva: el dinero queda en custodia de PetStay (tabla payments).
 // 2. Al finalizar el cuidado nace la ganancia del cuidador (total - comisión) en caregiver_earnings,
 //    en espera HOLD_DAYS días. Pasado ese plazo se libera, salvo que el dueño tenga un reporte abierto
-//    sobre esa reserva: entonces espera hasta que el admin lo resuelva o descarte. Se libera al consultar
+//    o un reclamo activo sobre esa reserva: entonces espera hasta que se resuelva. Un reclamo con
+//    reembolso parcial reduce la ganancia (claim.service.js: refundToOwner). Se libera al consultar
 //    la billetera (releaseEarnings) y queda releasedAt: un reporte posterior ya no la retiene.
 // 3. Saldo disponible = ganancias liberadas - retiros en proceso o pagados.
 // 4. Retiro (automático, simulado): el cuidador lo pide con su contraseña, recibe un código de 6 dígitos
@@ -18,13 +19,16 @@ const { PAYOUT_BANKS, BANK_METHODS } = require('../validations/wallet.validation
 // Protecciones: correo verificado, cuenta a nombre del cuidador, contraseña para registrar o cambiar la
 // cuenta y para retirar, código por correo, un retiro en proceso a la vez, una cuenta cambiada recibe
 // retiros solo pasadas ACCOUNT_COOLDOWN_HOURS (con aviso por correo), y un perfil suspendido no retira.
-const HOLD_DAYS = 3
+// 5 días: caben el reclamo del dueño y sus 72 h para arreglarse (services/claim.service.js)
+const HOLD_DAYS = 5
 const MIN_PAYOUT = 50000
 const ACCOUNT_COOLDOWN_HOURS = 24
 const CODE_TTL_MIN = 10
 const CODE_MAX_ATTEMPTS = 5
 const CODE_REQUESTS_PER_HOUR = 5
 const DAY_MS = 24 * 60 * 60 * 1000
+// Reclamos que congelan la ganancia
+const ACTIVE_CLAIM = ['OPEN', 'ESCALATED']
 const processDelayMs = () => Number(process.env.PAYOUT_PROCESS_SECONDS ?? 5) * 1000
 // Pasarela simulada: la "transferencia" a una cuenta terminada en 0000 la rechaza el banco
 const FAILING_LAST4 = '0000'
@@ -50,7 +54,10 @@ const releaseEarnings = (db, userId) => db.caregiverEarning.updateMany({
     caregiverId: userId,
     releasedAt: null,
     availableAt: { lte: new Date() },
-    booking: { reports: { none: { status: 'OPEN', NOT: { reporterId: userId } } } }
+    booking: {
+      reports: { none: { status: 'OPEN', NOT: { reporterId: userId } } },
+      OR: [{ claim: { is: null } }, { claim: { status: { notIn: ACTIVE_CLAIM } } }]
+    }
   },
   data: { releasedAt: new Date() }
 })
@@ -103,8 +110,9 @@ const loadState = async (db, userId) => {
   return { profile, account, inProcess, balance }
 }
 
-const earningState = (e) => {
+const earningState = (e, claimStatus) => {
   if (e.releasedAt) return 'available'
+  if (ACTIVE_CLAIM.includes(claimStatus)) return 'claim'
   return e.availableAt <= new Date() ? 'held' : 'pending'
 }
 
@@ -121,7 +129,9 @@ const getWallet = async (userId) => {
           select: {
             id: true, startDate: true, endDate: true, totalPrice: true, platformFee: true,
             pet: { select: { name: true, species: true, photoUrl: true } },
-            owner: { select: { fullName: true } }
+            owner: { select: { fullName: true } },
+            claim: { select: { status: true } },
+            payment: { select: { refundedAmount: true } }
           }
         }
       }
@@ -138,7 +148,7 @@ const getWallet = async (userId) => {
     rules: { holdDays: HOLD_DAYS, minPayout: MIN_PAYOUT, accountCooldownHours: ACCOUNT_COOLDOWN_HOURS },
     account: accountView(state.account),
     blockReason: withdrawBlock(state),
-    earnings: earnings.map(({ booking, ...e }) => ({ ...e, state: earningState(e), booking })),
+    earnings: earnings.map(({ booking, ...e }) => ({ ...e, state: earningState(e, booking.claim?.status), booking })),
     payouts: payouts.map(p => ({ ...p, bankName: p.bankCode ? PAYOUT_BANKS[p.bankCode] : null }))
   }
 }
@@ -305,7 +315,7 @@ const schedulePayoutProcessing = () => {
 // Panel del admin: dinero en custodia y lo que se debe a los cuidadores
 const getPlatformWallet = async () => {
   const [paid, fees, earnings, payouts] = await Promise.all([
-    prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true } }),
+    prisma.payment.aggregate({ where: { status: 'APPROVED' }, _sum: { amount: true, refundedAmount: true } }),
     prisma.booking.aggregate({ where: { payment: { status: 'APPROVED' } }, _sum: { platformFee: true } }),
     prisma.caregiverEarning.aggregate({ _sum: { amount: true } }),
     prisma.payout.groupBy({ by: ['status'], where: { status: { in: ['PROCESSING', 'PAID'] } }, _sum: { amount: true } })
@@ -315,7 +325,7 @@ const getPlatformWallet = async () => {
   const processing = byStatus.PROCESSING || 0
   return {
     // Todo lo que pagaron los dueños (sin reembolsos) menos lo que ya salió a los cuidadores
-    custody: (paid._sum.amount || 0) - paidOut,
+    custody: (paid._sum.amount || 0) - (paid._sum.refundedAmount || 0) - paidOut,
     owedToCaregivers: (earnings._sum.amount || 0) - paidOut - processing,
     platformFees: fees._sum.platformFee || 0,
     paidOut,

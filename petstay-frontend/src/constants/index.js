@@ -170,7 +170,28 @@ export const PAYOUT_STATUS = {
 export const EARNING_STATE = {
   pending: { label: 'En espera', tone: 'warning' },
   held: { label: 'Retenida por un reporte', tone: 'danger' },
+  claim: { label: 'Congelada por un reclamo', tone: 'danger' },
   available: { label: 'Disponible', tone: 'success' },
 }
 // "Bancolombia ···7890" o "Nequi ···1234"
 export const payoutDestination = (a) => `${a.bankName || PAYOUT_METHOD_LABEL[a.method]} ···${a.accountLast4}`
+
+// Reclamos del dueño sobre una reserva finalizada (mismos motivos en el backend: validations/claim.validation.js).
+// Maltrato, peligro o conducta inapropiada no son reclamos: van por "Reportar un problema".
+export const CLAIM_REASONS = [
+  { value: 'NOT_AS_AGREED', label: 'El cuidado no fue como lo acordamos' },
+  { value: 'PET_UNWELL', label: 'Mi mascota volvió enferma, herida o descuidada' },
+  { value: 'SHORTENED_STAY', label: 'El cuidado duró menos de lo pagado' },
+  { value: 'POOR_COMMUNICATION', label: 'No me mantuvo informado' },
+  { value: 'OTHER', label: 'Otro motivo' },
+]
+export const CLAIM_REASON_LABEL = Object.fromEntries(CLAIM_REASONS.map(r => [r.value, r.label]))
+export const CLAIM_STATUS = {
+  OPEN: { label: 'Reclamo abierto', tone: 'warning' },
+  ESCALATED: { label: 'En revisión por PetStay', tone: 'info' },
+  WITHDRAWN: { label: 'Reclamo retirado', tone: 'neutral' },
+  ACCEPTED: { label: 'Reembolso aceptado', tone: 'success' },
+  EXPIRED: { label: 'Reclamo cerrado', tone: 'neutral' },
+  DECIDED: { label: 'Decidido por PetStay', tone: 'neutral' },
+}
+export const isClaimActive = (claim) => ['OPEN', 'ESCALATED'].includes(claim?.status)

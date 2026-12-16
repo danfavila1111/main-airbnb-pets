@@ -39,6 +39,8 @@ model User {
   earnings         CaregiverEarning[]
   payoutAccount    PayoutAccount?
   payouts          Payout[]
+  claimsMade       Claim[]            @relation("ClaimOwner")
+  claimsReceived   Claim[]            @relation("ClaimCaregiver")
 
   @@map("users")
 }
@@ -135,6 +137,7 @@ model Booking {
   messages  Message[]
   reports   Report[]
   earning   CaregiverEarning?
+  claim     Claim?
 
   @@map("bookings")
 }
@@ -151,6 +154,8 @@ model Payment {
   cardLast4  String?       @map("card_last4")
   paidAt     DateTime?     @map("paid_at")
   voidedAt   DateTime?     @map("voided_at")
+  // Reembolsado al dueño: todo si se anuló (VOIDED) o una parte si un reclamo terminó con reembolso parcial
+  refundedAmount Float     @default(0) @map("refunded_amount")
   createdAt  DateTime      @default(now()) @map("created_at")
 
   booking Booking @relation(fields: [bookingId], references: [id])
@@ -538,4 +543,51 @@ model Payout {
 
   @@index([userId, status])
   @@map("payouts")
+}
+
+// Reclamo del dueño sobre una reserva finalizada mientras la ganancia sigue retenida
+// (services/claim.service.js). Congela la ganancia y reabre el chat. Hasta negotiationEndsAt (72 h)
+// se arreglan entre ellos: el dueño lo retira (WITHDRAWN) o el cuidador acepta el reembolso pedido
+// (ACCEPTED). Si no, el dueño lo escala a PetStay (ESCALATED → DECIDED por el admin); si no lo escala
+// antes de escalationEndsAt, se cierra solo a favor del cuidador (EXPIRED).
+enum ClaimReason {
+  NOT_AS_AGREED
+  PET_UNWELL
+  SHORTENED_STAY
+  POOR_COMMUNICATION
+  OTHER
+}
+
+enum ClaimStatus {
+  OPEN
+  ESCALATED
+  WITHDRAWN
+  ACCEPTED
+  EXPIRED
+  DECIDED
+}
+
+model Claim {
+  id                String      @id @default(uuid())
+  bookingId         String      @unique @map("booking_id")
+  ownerId           String      @map("owner_id")
+  caregiverId       String      @map("caregiver_id")
+  reason            ClaimReason
+  description       String
+  // Reembolso que pide el dueño (hasta el total pagado)
+  requestedAmount   Float       @map("requested_amount")
+  status            ClaimStatus @default(OPEN)
+  negotiationEndsAt DateTime    @map("negotiation_ends_at")
+  escalationEndsAt  DateTime    @map("escalation_ends_at")
+  // Reembolso finalmente devuelto al dueño (0 = nada)
+  refundAmount      Float?      @map("refund_amount")
+  resolvedAt        DateTime?   @map("resolved_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  owner     User    @relation("ClaimOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  caregiver User    @relation("ClaimCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("claims")
 }

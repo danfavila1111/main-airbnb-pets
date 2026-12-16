@@ -10,6 +10,7 @@ const firstName = (fullName = '') => fullName.trim().split(/\s+/)[0]
 const formatCOP = (n) => `$${Math.round(n).toLocaleString('es-CO')}`
 // Las fechas de reserva son medianoche UTC del día elegido (ver CLAUDE.md)
 const formatDay = (date) => new Date(date).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const formatMoment = (date) => new Date(date).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })
 const dates = (b) => `del ${formatDay(b.startDate)} al ${formatDay(b.endDate)}`
 
 const loadBooking = (id) => prisma.booking.findUnique({
@@ -18,7 +19,8 @@ const loadBooking = (id) => prisma.booking.findUnique({
     pet: { select: { name: true } },
     owner: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
     caregiver: { select: { fullName: true, email: true, isActive: true, isVerified: true } },
-    payment: { select: { status: true, amount: true } }
+    payment: { select: { status: true, amount: true } },
+    claim: true
   }
 })
 
@@ -166,6 +168,60 @@ const BOOKING_EMAILS = {
       'La próxima vez, finalízala al entregar la mascota: así tu dinero empieza a liberarse antes.'
     ],
     action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
+  }),
+
+  // Reclamos (claim.service.js)
+  claimOpened: (b) => ({
+    to: 'caregiver',
+    subject: `${firstName(b.owner.fullName)} abrió un reclamo sobre la reserva de ${b.pet.name}`,
+    title: 'Tienes un reclamo por resolver',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, ${b.owner.fullName} abrió un reclamo sobre el cuidado de ${b.pet.name} (${dates(b)}) y pide un reembolso de ${formatCOP(b.claim.requestedAmount)}.`,
+      `Lo que cuenta: "${b.claim.description}"`,
+      `Tu ganancia de esta reserva queda congelada mientras tanto. El chat se reabrió: tienen hasta el ${formatMoment(b.claim.negotiationEndsAt)} para arreglarlo entre ustedes. Puedes aceptar el reembolso pedido o conversar con ${firstName(b.owner.fullName)} para que retire el reclamo.`,
+      'Si no llegan a un acuerdo, el dueño podrá llevar el caso a PetStay, que revisará el chat y las fotos como pruebas.'
+    ],
+    action: { label: 'Ver el reclamo', url: `${frontendUrl()}/my-bookings` }
+  }),
+  claimAccepted: (b) => ({
+    to: 'owner',
+    subject: `${firstName(b.caregiver.fullName)} aceptó tu reclamo`,
+    title: 'Reclamo aceptado: te devolvemos el dinero',
+    paragraphs: [
+      `Hola ${firstName(b.owner.fullName)}, ${b.caregiver.fullName} aceptó el reembolso que pediste por la reserva de ${b.pet.name}.`,
+      `Te devolvemos ${formatCOP(b.claim.refundAmount)} a la tarjeta con la que pagaste (en la pasarela de prueba no hay movimientos reales).`
+    ],
+    action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
+  }),
+  claimWithdrawn: (b) => ({
+    to: 'caregiver',
+    subject: `${firstName(b.owner.fullName)} retiró su reclamo`,
+    title: 'El reclamo se retiró',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, ${b.owner.fullName} retiró el reclamo sobre la reserva de ${b.pet.name}.`,
+      'Tu ganancia sigue su curso normal y quedará disponible al terminar el plazo de retención.'
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
+  }),
+  claimExpiredOwner: (b) => ({
+    to: 'owner',
+    subject: `Se cerró tu reclamo sobre la reserva de ${b.pet.name}`,
+    title: 'Tu reclamo se cerró',
+    paragraphs: [
+      `Hola ${firstName(b.owner.fullName)}, el plazo para llevar tu reclamo a PetStay terminó sin que lo hicieras, así que se cerró sin reembolso.`,
+      'Si hubo un problema de seguridad o de trato con tu mascota, todavía puedes usar "Reportar un problema" en la reserva.'
+    ],
+    action: { label: 'Ver mis reservas', url: `${frontendUrl()}/my-bookings` }
+  }),
+  claimExpiredCaregiver: (b) => ({
+    to: 'caregiver',
+    subject: `Se cerró el reclamo sobre la reserva de ${b.pet.name}`,
+    title: 'El reclamo se cerró a tu favor',
+    paragraphs: [
+      `Hola ${firstName(b.caregiver.fullName)}, el reclamo de ${b.owner.fullName} sobre la reserva de ${b.pet.name} se cerró porque no se llevó a PetStay a tiempo.`,
+      'Tu ganancia completa sigue su curso y quedará disponible al terminar el plazo de retención.'
+    ],
+    action: { label: 'Ver mis ganancias', url: `${frontendUrl()}/earnings` }
   })
 }
 
@@ -183,6 +239,7 @@ const sendBookingEmail = async (event, bookingId, extra = {}) => {
 
 // event: created | confirmed | rejected | cancelled | cancelledByPlatform | paid | started | completed | autoCompleted
 // | notStartedReminder | notStartedRefundCaregiver | notStartedRefundOwner
+// | claimOpened | claimAccepted | claimWithdrawn | claimExpiredOwner | claimExpiredCaregiver
 const notifyBooking = (event, bookingId, extra) => {
   sendBookingEmail(event, bookingId, extra)
     .catch(err => console.error(`[aviso ${event}] no se pudo enviar:`, err.message))

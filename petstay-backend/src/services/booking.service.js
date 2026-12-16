@@ -24,11 +24,26 @@ const bookingInclude = {
     select: { id: true, rating: true, reviewerId: true }
   },
   payment: {
-    select: { status: true, amount: true, cardBrand: true, cardLast4: true, gatewayRef: true, paidAt: true, voidedAt: true }
+    select: { status: true, amount: true, refundedAmount: true, cardBrand: true, cardLast4: true, gatewayRef: true, paidAt: true, voidedAt: true }
   }
 }
 
 const isPaid = (booking) => booking.payment?.status === 'APPROVED'
+
+// Reclamo del dueño (services/claim.service.js): lo que ven los dos participantes
+const claimSelect = {
+  id: true, bookingId: true, ownerId: true, caregiverId: true, reason: true, description: true, requestedAmount: true, status: true,
+  negotiationEndsAt: true, escalationEndsAt: true, refundAmount: true, resolvedAt: true, createdAt: true
+}
+
+// Hasta cuándo puede reclamar el dueño (null = ya no puede): reserva finalizada y pagada, sin reclamo,
+// con la ganancia del cuidador aún retenida. booking trae payment, earning y claim.
+const claimDeadline = (booking) => {
+  const { payment, earning, claim } = booking
+  if (booking.status !== 'COMPLETED' || claim || !earning || earning.releasedAt) return null
+  if (payment?.status !== 'APPROVED' || payment.refundedAmount >= payment.amount) return null
+  return earning.availableAt > new Date() ? earning.availableAt : null
+}
 
 // Bloquea la fila de la reserva hasta el fin de la transacción: pagar y cancelar
 // no pueden cruzarse (p. ej. cobrar una reserva que se está cancelando)
@@ -146,12 +161,20 @@ const getMyBookings = async (userId, role) => {
 
   await expireStale(where)
 
-  return prisma.booking.findMany({
+  const bookings = await prisma.booking.findMany({
     where,
-    // Cada uno ve solo el estado de su propio reporte, nunca los que hicieron sobre él (report.service.js)
-    include: { ...bookingInclude, reports: { where: { reporterId: userId }, select: { id: true, status: true, createdAt: true } } },
+    include: {
+      ...bookingInclude,
+      // Cada uno ve solo el estado de su propio reporte, nunca los que hicieron sobre él (report.service.js)
+      reports: { where: { reporterId: userId }, select: { id: true, status: true, createdAt: true } },
+      // El reclamo sí lo ven los dos
+      claim: { select: claimSelect },
+      // Solo para calcular claimDeadline (no se devuelve: es la ganancia del cuidador)
+      earning: { select: { availableAt: true, releasedAt: true } }
+    },
     orderBy: { createdAt: 'desc' }
   })
+  return bookings.map(({ earning, ...b }) => ({ ...b, claimDeadline: role === 'OWNER' ? claimDeadline({ ...b, earning }) : null }))
 }
 
 const confirmBooking = async (bookingId, caregiverId) => {
@@ -341,7 +364,7 @@ const cancelLockedBooking = async (tx, booking, reason) => {
   if (isPaid(booking)) {
     await tx.payment.update({
       where: { bookingId: booking.id },
-      data: { status: 'VOIDED', voidedAt: new Date() }
+      data: { status: 'VOIDED', voidedAt: new Date(), refundedAmount: booking.payment.amount }
     })
   }
 
@@ -461,6 +484,9 @@ module.exports = {
   cancelCaregiverBookings,
   payBooking,
   autoCompleteOverdue,
+  claimDeadline,
+  claimSelect,
+  PLATFORM_FEE_PERCENT,
   refundNotStarted,
   dueStartReminders,
   AUTO_COMPLETE_DAYS,

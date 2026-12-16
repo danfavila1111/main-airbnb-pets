@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, CheckCheck, Lock, MessageCircle, Search, Send, CalendarDays, RefreshCw, ImagePlus } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, Lock, MessageCircle, Search, Send, CalendarDays, RefreshCw, ImagePlus, Scale } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSocket, useSocketEvent } from '../context/SocketContext'
 import AppLayout from '../components/layout/AppLayout'
@@ -170,7 +170,8 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
   const inputRef = useRef(null)
   const typingTimer = useRef(null)
   const isTypingRef = useRef(false)
-  const isOpen = CHAT_OPEN_STATUSES.includes(conversation.status)
+  const isOpen = conversation.isOpen
+  const claimOpen = ['OPEN', 'ESCALATED'].includes(conversation.claimStatus)
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scrollRef.current
@@ -407,6 +408,14 @@ const ChatPanel = ({ conversation, myId, onMessage, onRead, onBack }) => {
       </div>
 
       {/* Entrada */}
+      {claimOpen && (
+        <p className="flex items-start gap-2 border-t border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-amber-300">
+          <Scale className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          {conversation.claimStatus === 'ESCALATED'
+            ? 'Reclamo en revisión por PetStay: el equipo leerá esta conversación y las fotos como pruebas.'
+            : 'Hay un reclamo abierto: el chat se reabrió para que lo arreglen. Las fotos que envíen servirán como pruebas si el caso llega a PetStay.'}
+        </p>
+      )}
       {isOpen ? (
         <form onSubmit={handleSend} className="border-t border-line p-3">
           {sendError && <p role="alert" className="mb-2 px-1 text-xs text-red-400">{sendError}</p>}
@@ -495,7 +504,9 @@ const Messages = () => {
   }, [])
 
   // Cambios de estado de la reserva en tiempo real (p. ej. se cancela y se cierra el chat)
-  useSocketEvent('booking_updated', ({ id, status }) => {
+  useSocketEvent('booking_updated', ({ id, status, claim }) => {
+    // Un reclamo abre o cierra el chat de una reserva finalizada: se recarga la lista sin parpadeo
+    if (claim) { getConversations().then(setConversations).catch(() => {}); return }
     setConversations(cs => {
       if (!cs.some(c => c.bookingId === id)) { load(); return cs }
       return cs.map(c => c.bookingId === id ? { ...c, status, isOpen: CHAT_OPEN_STATUSES.includes(status) } : c)
