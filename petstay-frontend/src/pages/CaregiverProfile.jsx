@@ -13,6 +13,7 @@ import { createCaregiverProfile, submitCaregiverProfile, updateCaregiverProfile 
 import { CAREGIVER_DOCUMENTS, ID_DOCUMENT_LABEL, ID_DOCUMENT_TYPES, LOCALITIES, LOCALITIES_SORTED, PLATFORM_FEE_PERCENT, PRICE_LIMITS, REJECTION_ISSUE_LABEL, SERVICE_CITY, SPECIES, needsReupload, reviewStatus } from '../constants'
 import { formatCOP, formatDate, getErrorMessage, getFieldErrors } from '../utils/format'
 import { validatePhone } from '../utils/validators'
+import FlagCO from '../components/FlagCO'
 
 const STATUS_BADGE = {
   draft: { tone: 'neutral', label: 'Borrador' },
@@ -360,7 +361,7 @@ const CaregiverProfile = () => {
                 required
                 type="tel"
                 inputMode="numeric"
-                prefix={<><span aria-hidden>🇨🇴</span>+57</>}
+                prefix={<span className="flex items-center gap-1.5"><FlagCO />+57</span>}
                 value={form.phone}
                 onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
                 error={errorFor('phone')}

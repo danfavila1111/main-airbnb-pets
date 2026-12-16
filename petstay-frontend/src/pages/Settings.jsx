@@ -10,6 +10,7 @@ import { ROLE_LABEL } from '../constants'
 import { validateConfirm, validateEmail, validateFullName, validatePassword, validatePhone } from '../utils/validators'
 import { getErrorMessage, memberSince } from '../utils/format'
 import { IMAGE_ACCEPT, checkImageFile, resizeImage } from '../utils/image'
+import FlagCO from '../components/FlagCO'
 
 const TABS = [
   { id: 'perfil', label: 'Foto de perfil', icon: ImageIcon },
@@ -138,7 +139,7 @@ const PersonalSection = ({ me, onSaved }) => {
           label="Teléfono celular"
           type="tel"
           inputMode="numeric"
-          prefix={<><span aria-hidden>🇨🇴</span>+57</>}
+          prefix={<span className="flex items-center gap-1.5"><FlagCO />+57</span>}
           value={form.phone}
           onChange={e => setForm(f => ({ ...f, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
           error={(submitted || form.phone.length === 10) && errors.phone}

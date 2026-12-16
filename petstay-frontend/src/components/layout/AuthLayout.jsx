@@ -1,6 +1,7 @@
 import { ShieldCheck, Star, MessageCircle } from 'lucide-react'
 import { Logo } from '../ui'
 import ThemeToggle from '../ThemeToggle'
+import FlagCO from '../FlagCO'
 
 const FEATURES = [
   { icon: ShieldCheck, title: 'Cuidadores verificados', desc: 'Perfiles revisados antes de publicarse' },
@@ -43,7 +44,7 @@ const AuthLayout = ({ heading, highlight, subheading, children }) => (
         </ul>
       </div>
 
-      <p className="relative text-xs text-muted">© {new Date().getFullYear()} PetStay · Hecho en Bogotá 🇨🇴</p>
+      <p className="relative text-xs text-muted">© {new Date().getFullYear()} PetStay · Hecho en Bogotá <FlagCO className="ml-0.5 h-2.5 w-[15px] align-[-1px]" /></p>
     </div>
 
     {/* Formulario */}

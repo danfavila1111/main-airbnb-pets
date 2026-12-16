@@ -9,6 +9,7 @@ import {
   validateEmail, validateFullName, validatePhone, validatePassword, validateConfirm, hasErrors,
 } from '../utils/validators'
 import { firstName, getErrorMessage, getFieldErrors } from '../utils/format'
+import FlagCO from '../components/FlagCO'
 
 const ROLES = [
   { value: 'OWNER', icon: HomeIcon, label: 'Dueño de mascota', desc: 'Busco quién cuide a mi mascota' },
@@ -189,7 +190,7 @@ const Register = () => {
             required
             type="tel"
             inputMode="numeric"
-            prefix={<><span aria-hidden>🇨🇴</span>+57</>}
+            prefix={<span className="flex items-center gap-1.5"><FlagCO />+57</span>}
             value={form.phone}
             onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
             onBlur={touch('phone')}
