@@ -31,11 +31,13 @@ app.use(cors({
   credentials: true
 }))
 
-// Rate limiting
+// Rate limiting. Las imágenes (avatares, fotos de mascotas y de la galería) no cuentan: una página
+// de búsqueda carga decenas, y el límite es por IP (una casa u oficina comparte la suya).
+const IMAGE_GET = /^\/api\/(users\/[^/]+\/avatar|pets\/[^/]+\/photo|caregivers\/photos\/[^/]+)$/
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 500,
-  skip: skipInTests,
+  max: 1500,
+  skip: (req) => skipInTests() || (req.method === 'GET' && IMAGE_GET.test(req.path)),
   message: { error: 'Demasiadas peticiones, intenta en 15 minutos' }
 })
 app.use(limiter)
